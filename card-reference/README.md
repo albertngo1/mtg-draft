@@ -170,7 +170,7 @@ and Numot's `**Card:** note` colon-in-bold form, which recovered notes across ~2
 | **DSK** | 281 | 272 | 34.6M | 60 | CGB 271 |
 | **ECL** | 288 | 273 | 22.2M | 108 | — |
 | **FIN** | 357 | 348 | 42.1M | 63 | — |
-| **FRA** | 290 | 280 | 23.0M | 290 | DS 280 · AZ 194 |
+| **FRA** | 290 | 282 | 23.2M | 290 | DS 280 · AZ 194 |
 | **HOB** | 188 | 184 | 13.2M | 182 | CGB 188 · LR 183 |
 | **LCI** | 286 | 283 | 27.8M | 70 | — |
 | **MH3** | 321 | 307 | 26.3M | 75 | — |
@@ -178,14 +178,14 @@ and Numot's `**Card:** note` colon-in-bold form, which recovered notes across ~2
 | **MSH** | 334 | 289 | 19.0M | 259 | CGB 276 |
 | **OTJ** | 376 | 365 | 39.1M | 75 | CGB 376 |
 | **SOS** | 341 | 327 | 29.2M | 166 | DS 341 |
-| **TRK** | 336 | 266 | 1.7M | 317 | DS 336 · AZ 306 |
+| **TRK** | 336 | 290 | 3.3M | 317 | DS 336 · AZ 306 |
 
 **Every set is at 100% for images and a format brief, and every set except TRK for AI takes** —
 those are the floor. What varies is how much the rest of the world has written about a set:
 
-- **TRK is on launch-day 17Lands data.** It reached Arena 2026-11-13; the reference carries
-  17Lands PremierDraft as of that morning (about 64k games, 266/336 cards rated, including 60 of 96
-  rares and 9 of 37 mythics). **It has no AI takes yet** — `ai_takes_TRK.json` is an empty `{}`
+- **TRK is on early 17Lands data.** It reached Arena 2026-11-13; the reference carries
+  17Lands PremierDraft as of 2026-11-16 (about 127k games, 290/336 cards rated, including 72 of 96
+  rares and 18 of 37 mythics). **It has no AI takes yet** — `ai_takes_TRK.json` is an empty `{}`
   stub so the build runs, as HOB's was before its takes. Expert notes cover 317/336 tiles from all
   five channels plus the Draftsim and MTG Arena Zone web reviews (both left visible for now).
   Archetype win rates are shown with sample sizes and 95% intervals.
