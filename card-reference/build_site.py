@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import math
 import re
 import shutil
 from pathlib import Path
@@ -241,6 +242,62 @@ SUB_RE = re.compile(r"<sub>(.*?)</sub>", re.S)
 STAT_KEYS = ("GIH", "OH", "IWD", "ALSA", "Play", "GD")
 
 
+GIH_RE = re.compile(r"GIH\s*<b>([\d.]+)%</b>")
+
+
+# --------------------------------------------------------------------------
+# The grade.  A GIH win rate only means something against its own set (TRK's
+# rated cards average 55.1%, so 56% is average there), so each tile carries a
+# letter for how many standard deviations the card sits from its set's mean:
+# five bands one sigma wide -- A >= +1.5, B >= +0.5, C within +/-0.5, D, and
+# F <= -1.5 -- each split into thirds for the +/-.
+# --------------------------------------------------------------------------
+
+def grade_scale(values: list) -> tuple[float, float, int] | None:
+    xs = [v for v in values if isinstance(v, (int, float))]
+    if len(xs) < 2:
+        return None
+    mean = sum(xs) / len(xs)
+    sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / len(xs))
+    return (mean, sd, len(xs)) if sd > 0 else None
+
+
+def grade_for(gih: float | None, scale) -> tuple[str, str, float] | None:
+    """(letter, tier, z) for a GIH win rate, or None when there is no rate."""
+    if gih is None or scale is None:
+        return None
+    z = (gih - scale[0]) / scale[1]
+    if z >= 1.5:
+        tier, lo = "A", 1.5
+    elif z >= 0.5:
+        tier, lo = "B", 0.5
+    elif z > -0.5:
+        tier, lo = "C", -0.5
+    elif z > -1.5:
+        tier, lo = "D", -1.5
+    else:
+        return ("F", "f", z)
+    third = max(0, min(2, math.floor((z - lo) * 3 + 1e-9)))
+    return (tier + ("\u2212", "", "+")[third], tier.lower(), z)
+
+
+def tile_gih(cell: str) -> float | None:
+    m = GIH_RE.search(cell)
+    return float(m.group(1)) if m else None
+
+
+def _grade_badge(gih: float | None, scale, code: str) -> str:
+    g = grade_for(gih, scale)
+    if g is None:
+        return ('<span class="grade t-none" title="No GIH win rate: 17Lands hides cards under '
+                '500 games drawn"><b>&mdash;</b><span>no data</span></span>')
+    letter, tier, z = g
+    title = "GIH %.1f%% \u2014 %s%.1f\u03c3 against %s's average rated card (%.1f%%)" % (
+        gih, "+" if z >= 0 else "\u2212", abs(z), code, scale[0])
+    return '<span class="grade t-%s" title="%s"><b>%s</b><span>%.1f%%</span></span>' % (
+        tier, html.escape(title, quote=True), letter, gih)
+
+
 def _stat_chips(raw: str, primary: bool) -> str:
     chips = []
     for tok in raw.split("·"):
@@ -250,7 +307,9 @@ def _stat_chips(raw: str, primary: bool) -> str:
         key, _, val = tok.partition(" ")
         if not val:
             key, val = "", tok
-        cls = " class=\"gih\"" if key == "GIH" else ""
+        if key == "GIH":          # the grade badge carries it
+            continue
+        cls = ""
         chips.append(
             "<li%s><span class=\"k\">%s</span><span class=\"v\">%s</span></li>"
             % (cls, html.escape(key), html.escape(val))
@@ -260,7 +319,7 @@ def _stat_chips(raw: str, primary: bool) -> str:
     return '<ul class="stats%s">%s</ul>' % ("" if primary else " sub", "".join(chips))
 
 
-def render_tile(cell: str) -> str:
+def render_tile(cell: str, scale=None, code: str = "") -> str:
     m = TILE_RE.match(cell.strip())
     if not m:                       # unknown shape: keep the content, lose nothing
         return '<article class="tile"><div class="body">%s</div></article>' % cell
@@ -296,6 +355,7 @@ def render_tile(cell: str) -> str:
     )
     bits.append('<div class="body">')
     bits.append('<h3 class="cname">%s</h3>' % name)
+    bits.append(_grade_badge(tile_gih(cell), scale, code))
     for idx, raw in enumerate(stats):
         bits.append(_stat_chips(raw, primary=(idx == 0)))
     if ai:
@@ -311,9 +371,9 @@ def render_tile(cell: str) -> str:
     return "".join(bits)
 
 
-def render_grid(block: str) -> tuple[str, int]:
+def render_grid(block: str, scale=None, code: str = "") -> tuple[str, int]:
     cells = TD_RE.findall(block)
-    tiles = "".join(render_tile(c) for c in cells)
+    tiles = "".join(render_tile(c, scale, code) for c in cells)
     return '<div class="grid">%s</div>' % tiles, len(cells)
 
 
@@ -367,22 +427,14 @@ def parse_set(path: Path) -> dict:
     # the archetype table. Label the section for what is actually there.
     has_brief = any(l.lower().startswith("## format brief") for l in front)
 
-    # Sections: '## Name' followed by the raw card-tile <table>.
-    sections = []
+    # Sections: '## Name' followed by the raw card-tile <table>. Collected first,
+    # rendered second: the grade scale is the whole set's, not one colour's.
+    chunks: list[tuple[str, str]] = []
     cur_name, cur_buf = None, []
 
     def flush():
-        if cur_name is None:
-            return
-        chunk = "\n".join(cur_buf)
-        grid, count = render_grid(chunk)
-        sections.append({
-            "name": cur_name,
-            "id": slug(cur_name),
-            "html": grid,
-            "count": count,
-            "dot": SECTION_DOT.get(cur_name.lower(), "var(--text-3)"),
-        })
+        if cur_name is not None:
+            chunks.append((cur_name, "\n".join(cur_buf)))
 
     for line in body:
         if line.startswith("## "):
@@ -391,6 +443,18 @@ def parse_set(path: Path) -> dict:
         elif cur_name is not None:
             cur_buf.append(line)
     flush()
+
+    scale = grade_scale([tile_gih(c) for _, chunk in chunks for c in TD_RE.findall(chunk)])
+    sections = []
+    for name, chunk in chunks:
+        grid, count = render_grid(chunk, scale, code)
+        sections.append({
+            "name": name,
+            "id": slug(name),
+            "html": grid,
+            "count": count,
+            "dot": SECTION_DOT.get(name.lower(), "var(--text-3)"),
+        })
 
     total = sum(s["count"] for s in sections)
 
@@ -416,6 +480,7 @@ def parse_set(path: Path) -> dict:
         "total": total,
         "grade_src": grade_src,
         "guides": guides,
+        "scale": scale,
         "mtime": dt.datetime.fromtimestamp(path.stat().st_mtime),
         "bytes": path.stat().st_size,
     }
@@ -605,8 +670,13 @@ def render_index(sets: list[dict], pre: list[dict]) -> str:
     <p>A win rate is the win rate of <em>the decks that drafted the card</em>, not a context-free
        score — build-around payoffs post their deck's number. The AI take and the expert notes on
        each tile exist to say which deck a number belongs to.</p>
-    <p>On a set page, type to search across names, stats and every note; <kbd>/</kbd> focuses the
-       box and <kbd>Esc</kbd> clears it.</p>
+    <p>The badge on each tile is a letter for the GIH win rate measured against the rest of its set
+       &mdash; A is 1.5 standard deviations above the set&rsquo;s average card or more, C is average, F is
+       1.5 below &mdash; so a reader doesn&rsquo;t have to remember that 56% is average in one set and good in
+       another.</p>
+    <p>On a set page, type a card&rsquo;s name to find it, or several names separated by commas to read a
+       whole pack side by side. A name that matches no card searches every note instead. Any letter key
+       starts a search, <kbd>/</kbd> focuses the box and <kbd>Esc</kbd> clears it.</p>
   </div>
 </main>
 {footer(0)}"""
@@ -652,11 +722,22 @@ def render_set(s: dict, pre: list[dict] | None = None) -> str:
         if d["code"] == s["code"]
     )
     name = s["name"] or ""
+    gradekey = ""
+    if s.get("scale"):
+        mean, sd, n = s["scale"]
+        gradekey = (
+            '<p class="gradekey">The badge on each tile grades its GIH win rate against %s\'s %d rated '
+            'cards (average %.1f%%, &sigma; %.1f points): <span class="grade t-a"><b>A</b></span> +1.5&sigma; '
+            'and up, <span class="grade t-b"><b>B</b></span> +0.5&sigma;, <span class="grade t-c"><b>C</b></span> '
+            'within &plusmn;0.5&sigma;, <span class="grade t-d"><b>D</b></span> &minus;0.5&sigma;, '
+            '<span class="grade t-f"><b>F</b></span> &minus;1.5&sigma; and below; + and &minus; are the top and '
+            'bottom third of a band. The letter grades inside the notes are the reviewers\' own. To read a pack, '
+            'search several names separated by commas.</p>' % (html.escape(s["code"]), n, mean, sd))
     body = f"""<header class="topbar" id="top"><div class="wrap">
   <span class="brand"><a href="../index.html"><span class="pipmark">&#9670;</span>{SITE_TITLE}</a></span>
   <span class="setbadge">{s['code']}</span>
   <div class="toolbar">
-    <label class="search">{SEARCH_SVG}<input id="q" type="search" placeholder="Search cards, stats, notes&hellip;" autocomplete="off" spellcheck="false"></label>
+    <label class="search">{SEARCH_SVG}<input id="q" type="search" placeholder="Card names &mdash; commas for several" aria-label="Find cards by name; separate several names with commas" autocomplete="off" spellcheck="false"></label>
     <div class="chips">{chips}</div>
     <span class="count" id="count">{s['total']} cards</span>
     {pre_links}
@@ -668,6 +749,7 @@ def render_set(s: dict, pre: list[dict] | None = None) -> str:
   <section class="sethead">
     <h1>{s['code']}{' &middot; ' + html.escape(name) if name else ''}</h1>
     <div class="prose">{s['hero_html']}</div>
+    {gradekey}
     {brief}
   </section>
   {sections}

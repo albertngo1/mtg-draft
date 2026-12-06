@@ -97,7 +97,7 @@ a:hover { text-decoration: underline; }
 .search svg { flex: none; opacity: .55; }
 .search input {
   background: none; border: 0; outline: none; color: var(--text);
-  font: 14px var(--sans); width: 190px; padding: 1px 0;
+  font: 14px var(--sans); width: 236px; padding: 1px 0;
 }
 .search input::placeholder { color: var(--text-3); }
 
@@ -313,6 +313,36 @@ a:hover { text-decoration: underline; }
 .tile[hidden] { display: none; }
 .cardsection[hidden] { display: none; }
 
+/* The grade: GIH graded against the set's own average (build_site.grade_for).
+   The one loud thing on a tile, so it reads first in a grid of eleven or a pack
+   of fourteen. Tier colours are local to the badge, not palette tokens: green
+   for above the set, red for below, the number itself stays gold. */
+.grade {
+  --good: #74d39a; --bad: #ee8a78;
+  display: inline-flex; align-items: center; gap: 9px; margin: 1px 0 2px; white-space: nowrap;
+}
+.grade b {
+  --tone: var(--text-2);
+  font: 700 16px/1 var(--mono); min-width: 2.6ch; text-align: center;
+  padding: 5px 7px; border-radius: 7px;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.grade > span { font: 700 16px/1 var(--mono); color: var(--gold); }
+.grade.t-a b { background: var(--good); color: #062614; }
+.grade.t-b b { --tone: var(--good); }
+.grade.t-c b { --tone: var(--text-2); background: var(--panel-2); }
+.grade.t-d b { --tone: var(--bad); }
+.grade.t-f b { --tone: var(--bad); background: color-mix(in srgb, var(--bad) 26%, transparent); }
+.grade.t-none b { --tone: var(--text-3); background: var(--panel-2); }
+.grade.t-none > span { font: 12px var(--sans); color: var(--text-3); }
+.gradekey { color: var(--text-2); font-size: 13px; line-height: 1.9; margin: 4px 0 18px; }
+.gradekey .grade { margin: 0 2px; vertical-align: 1px; }
+.gradekey .grade b { font-size: 11px; padding: 1px 6px; min-width: 0; }
+
+/* While a search or rarity filter is on, the results come straight under the bar. */
+body.filtering .sethead { display: none; }
+body.filtering .cardsection > h2 { margin-top: 18px; }
+
 .empty {
   display: none; text-align: center; color: var(--text-3);
   padding: 60px 0; font-size: 15px;
@@ -332,8 +362,12 @@ a:hover { text-decoration: underline; }
   .wrap { padding: 0 18px; }
   .topbar .wrap { min-height: 0; }
   .toolbar { margin-left: 0; width: 100%; }
-  .search { flex: 1; }
-  .search input { width: 100%; }
+  /* The search gets its own full row; the rarity chips share the next one. Before,
+     the chips took the row and squeezed the box down to its icon. */
+  .search { flex: 1 1 100%; min-width: 0; }
+  .search input { width: 100%; font-size: 16px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .chip { padding: 7px 10px; }
   .jump { top: 96px; }
   .cardsection > h2 { scroll-margin-top: 160px; }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }

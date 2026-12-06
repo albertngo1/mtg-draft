@@ -15,31 +15,53 @@
   var empty = document.querySelector('.empty');
   var total = tiles.length;
   var rarity = '';
+  var savedY = null;
 
-  // Full-text haystack is built lazily on the first query: card name, stats and
-  // every expert note. One pass over ~350 tiles, then cached on the element.
-  function hay(el) {
-    if (el._q === undefined) el._q = (el.textContent || '').toLowerCase();
+  // Lower case, accents and punctuation dropped: "Jean-Luc" finds "jean luc".
+  function norm(s) {
+    return String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  var names = tiles.map(function (el) { return norm(el.dataset.name || ''); });
+  // Full-text haystack (name, stats and every note), built on first need and cached.
+  function hay(i) {
+    var el = tiles[i];
+    if (el._q === undefined) el._q = norm(el.textContent || '');
     return el._q;
   }
 
-  function apply() {
-    var q = input.value.trim().toLowerCase();
-    var terms = q ? q.split(/\s+/) : [];
+  // Comma-separated terms, any of which may match, so a pack's names typed in one
+  // go ("picard, holodeck, odo") leave just those tiles. Each term matches card
+  // names first; a term that names no card falls back to the full text, where
+  // all of its words must appear.
+  function match(query) {
+    var terms = query.split(',').map(norm).filter(Boolean);
+    var hit = {}, byText = false;
+    terms.forEach(function (term) {
+      var named = false;
+      for (var i = 0; i < names.length; i++) {
+        if (names[i].indexOf(term) !== -1) { hit[i] = true; named = true; }
+      }
+      if (named) return;
+      var words = term.split(' ');
+      for (var j = 0; j < tiles.length; j++) {
+        var h = hay(j), ok = true;
+        for (var w = 0; w < words.length; w++) if (h.indexOf(words[w]) === -1) { ok = false; break; }
+        if (ok) { hit[j] = true; byText = true; }
+      }
+    });
+    return terms.length ? { hit: hit, byText: byText } : null;
+  }
+
+  function apply(fromQuery) {
+    var m = match(input.value);
+    var filtering = !!m || !!rarity;
     var shown = 0;
+    if (filtering && savedY === null) savedY = window.scrollY;
 
     for (var i = 0; i < tiles.length; i++) {
       var el = tiles[i];
-      var ok = !rarity || el.dataset.rarity === rarity;
-      if (ok && terms.length) {
-        var name = el.dataset.name || '';
-        var text = null;
-        for (var t = 0; t < terms.length; t++) {
-          if (name.indexOf(terms[t]) !== -1) continue;
-          if (text === null) text = hay(el);
-          if (text.indexOf(terms[t]) === -1) { ok = false; break; }
-        }
-      }
+      var ok = (!m || m.hit[i]) && (!rarity || el.dataset.rarity === rarity);
       el.hidden = !ok;
       if (ok) shown++;
     }
@@ -52,8 +74,14 @@
       if (n) n.textContent = vis === Number(sec.dataset.total) ? vis : vis + ' / ' + sec.dataset.total;
     }
 
-    var filtering = !!terms.length || !!rarity;
-    if (counter) counter.textContent = filtering ? shown + ' / ' + total + ' cards' : total + ' cards';
+    // While a search or rarity filter is on, the set header and format brief step
+    // aside so the matching tiles are the first thing under the bar.
+    document.body.classList.toggle('filtering', filtering);
+    if (counter) {
+      counter.textContent = filtering
+        ? shown + ' / ' + total + ' cards' + (m && m.byText ? ' · text match' : '')
+        : total + ' cards';
+    }
     if (empty) empty.classList.toggle('show', shown === 0);
 
     // Jump-strip counts follow the filter too.
@@ -61,12 +89,15 @@
       var sec2 = document.getElementById(a.getAttribute('href').slice(1));
       if (sec2) a.style.opacity = sec2.hidden ? '.35' : '';
     });
+
+    if (filtering && fromQuery) window.scrollTo(0, 0);
+    if (!filtering && savedY !== null) { window.scrollTo(0, savedY); savedY = null; }
   }
 
   var timer;
   input.addEventListener('input', function () {
     clearTimeout(timer);
-    timer = setTimeout(apply, 110);
+    timer = setTimeout(function () { apply(true); }, 60);
   });
 
   chips.forEach(function (chip) {
@@ -76,21 +107,31 @@
       chips.forEach(function (c) {
         c.setAttribute('aria-pressed', String(c.dataset.rarity === rarity && rarity !== ''));
       });
-      apply();
+      apply(true);
     });
   });
 
+  // "/" focuses the box; any letter typed outside a field starts a new search.
   document.addEventListener('keydown', function (e) {
-    if (e.key === '/' && document.activeElement !== input) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var el = e.target, tag = (el.tagName || '').toLowerCase();
+    if (el === input && e.key === 'Escape') {
+      input.value = '';
+      apply(false);
+      input.blur();
+      return;
+    }
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable) return;
+    if (e.key === '/') {
       e.preventDefault();
       input.focus();
       input.select();
-    } else if (e.key === 'Escape' && document.activeElement === input) {
-      input.value = '';
-      apply();
-      input.blur();
+    } else if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) {
+      input.focus();
+      input.select();
     }
   });
 
-  apply();
+  if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) input.placeholder = 'Card names, commas for several';
+  apply(false);
 })();

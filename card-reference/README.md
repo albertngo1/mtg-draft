@@ -45,8 +45,20 @@ phone-friendly version survives. Relative `./FOO.md` links inside those guides a
 
 The same references, published as a static site: a landing page listing every set (card count,
 colour split, grade source, whether it carries a format brief) and a per-set page with the full
-card grid. Each set page adds what a Markdown file can't do — a search box that matches card names,
-stats and every expert note; rarity filters; and a sticky colour-section jump strip.
+card grid. Each set page adds what a Markdown file can't do — a search box, rarity filters, a sticky
+colour-section jump strip, and a **grade badge** on every tile.
+
+- **The grade badge** turns the GIH win rate into a letter measured against the rest of its set: A is
+  1.5 standard deviations above the set's average rated card or more, B +0.5, C within ±0.5, D, and F
+  at −1.5 or below, with + and − for the top and bottom third of each band. The badge carries the GIH
+  number beside the letter, so the stat line no longer repeats it. It exists because a raw win rate
+  needs per-set calibration (TRK's average card wins 55.1%) that a reader shouldn't have to do mid-pick.
+  `grade_scale` / `grade_for` in `build_site.py`.
+- **The search** takes several card names separated by commas — type a pack's names and only those
+  tiles stay. Each term matches card names first; a term that names no card searches the stats and
+  every note instead. While a search or rarity filter is on, the set header and format brief step
+  aside so the matches sit right under the bar, and clearing it returns you to where you were. Any
+  letter key starts a search, `/` focuses the box, `Esc` clears it.
 
 **The page layout deliberately mirrors the Markdown**: the same three-across grid of the `<td
 width="33%">` cells, the same reading order down each tile (image, name, colour · rarity, the two
