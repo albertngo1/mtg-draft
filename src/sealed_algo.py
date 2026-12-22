@@ -671,7 +671,8 @@ def shapes(expansion, fmt, db, tro):
             "legend_dupes": round(sum(w for x, w in zip(decks, W) if x["legend_dupes"])
                                   / sum(W) * n),
             "second_copy": {
-                grp: (round(100 * st.median(rates)) if rates else 0)
+                # None = too few pools opened two of one to say anything (not "0%")
+                grp: (round(100 * st.median(rates)) if rates else None)
                 for grp, rates in (
                     ("legendary", [dup_play.get(c, 0) / v for c, v in dup_open.items()
                                    if v >= 12 and "Legendary" in " ".join(db[c].get("types", []))]),
@@ -686,7 +687,7 @@ def shapes(expansion, fmt, db, tro):
         },
         "utility_lands": [{"name": k, "n": v, "text": text.get(k, "")}
                           for k, v in land_use.most_common(8)],
-        "format_median_gih": 0.562,
+        "format_median_gih": round(st.median([c["gih"] for c in db.values() if c.get("gih")]), 3),
     }
 
 
