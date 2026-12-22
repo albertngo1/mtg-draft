@@ -46,21 +46,11 @@ SITE_TAGLINE = (
 )
 REPO_URL = "https://github.com/albertngo1/mtg-draft"
 
-# Colour section -> CSS custom property used for the dot / accent.
+# Colour section -> the class of its dot (site.css). Spelling varies between references.
 SECTION_DOT = {
-    "white": "var(--w)",
-    "blue": "var(--u)",
-    "black": "var(--b)",
-    "red": "var(--r)",
-    "green": "var(--g)",
-    "multicolor": "var(--m)",
-    "multicolour": "var(--m)",
-    "colorless": "var(--c)",
-    "colourless": "var(--c)",
-    "lands": "var(--l)",
+    "white": "w", "blue": "u", "black": "b", "red": "r", "green": "g",
+    "multicolor": "m", "multicolour": "m", "colorless": "c", "colourless": "c", "lands": "l",
 }
-SECTION_ORDER = ["white", "blue", "black", "red", "green",
-                 "multicolor", "colorless", "lands"]
 
 
 # --------------------------------------------------------------------------
@@ -271,9 +261,9 @@ def _grade_badge(gih: float | None, scale, code: str) -> str:
         tier, html.escape(title, quote=True), letter, gih)
 
 
-def _stat_chips(raw: str, primary: bool) -> str:
+def _stat_chips(rows: list[str]) -> str:
     chips = []
-    for tok in raw.split("·"):
+    for tok in "·".join(rows).split("·"):
         tok = re.sub(r"<[^>]+>", "", tok).strip()
         if not tok or tok in {"—", "-"}:
             continue
@@ -282,20 +272,15 @@ def _stat_chips(raw: str, primary: bool) -> str:
             key, val = "", tok
         if key == "GIH":          # the grade badge carries it
             continue
-        cls = ""
-        chips.append(
-            "<li%s><span class=\"k\">%s</span><span class=\"v\">%s</span></li>"
-            % (cls, html.escape(key), html.escape(val))
-        )
-    if not chips:
-        return ""
-    return '<ul class="stats%s">%s</ul>' % ("" if primary else " sub", "".join(chips))
+        chips.append('<li class="s-%s"><span class="k">%s</span><span class="v">%s</span></li>'
+                     % (html.escape(key.lower(), quote=True), html.escape(key), html.escape(val)))
+    return '<ul class="stats">%s</ul>' % "".join(chips) if chips else ""
 
 
 def render_tile(cell: str, scale=None, code: str = "") -> str:
     m = TILE_RE.match(cell.strip())
     if not m:                       # unknown shape: keep the content, lose nothing
-        return '<article class="tile"><div class="body">%s</div></article>' % cell
+        return '<article class="tile plain"><p class="ai">%s</p></article>' % cell
 
     img, alt, name, meta, rest = m.groups()
 
@@ -317,20 +302,20 @@ def render_tile(cell: str, scale=None, code: str = "") -> str:
     ai = re.sub(r"^(?:<br>\s*)+", "", ai)
     ai = re.sub(r"(?:<br>\s*)+$", "", ai)
 
-    bits = ['<article class="tile" data-rarity="%s" data-name="%s">'
-            % (html.escape(rarity.lower(), quote=True),
-               html.escape(html.unescape(name).lower(), quote=True))]
-    bits.append(
-        '<a class="art" href="%s" target="_blank" rel="noopener">'
-        '<img src="%s" alt="%s" width="488" height="680" '
-        'loading="lazy" decoding="async"></a>'
-        % (html.escape(img, quote=True), html.escape(img, quote=True), alt)
-    )
-    bits.append('<div class="body">')
-    bits.append('<h3 class="cname">%s</h3>' % name)
-    bits.append(_grade_badge(tile_gih(cell), scale, code))
-    for idx, raw in enumerate(stats):
-        bits.append(_stat_chips(raw, primary=(idx == 0)))
+    gih = tile_gih(cell)
+    src = html.escape(img, quote=True)
+    # The small Scryfall picture is enough at this size; the link opens the full one.
+    small = src.replace("/large/", "/normal/") if "scryfall.io/" in src else src
+    bits = [
+        '<article class="tile" data-rarity="%s" data-name="%s" data-gih="%s">'
+        % (html.escape(rarity.lower(), quote=True), html.escape(html.unescape(name).lower(), quote=True),
+           "" if gih is None else gih),
+        '<a class="art" href="%s" target="_blank" rel="noopener"><img src="%s" alt="%s" width="488" height="680" '
+        'loading="lazy" decoding="async"></a>' % (src, small, alt),
+        '<div class="head"><h3 class="cname">%s</h3><p class="meta">%s</p>%s%s</div>'
+        % (name, ", ".join(x for x in (html.escape(rarity), html.escape(colors)) if x),
+           _grade_badge(gih, scale, code), _stat_chips(stats)),
+    ]
     if ai:
         bits.append('<p class="ai">%s</p>' % ai)
     if notes:
@@ -340,7 +325,7 @@ def render_tile(cell: str, scale=None, code: str = "") -> str:
             # same inline renderer the prose uses, or the tile shows literal ** asterisks.
             % "".join('<p class="note">%s</p>' % inline(t) for t in notes)
         )
-    bits.append("</div></article>")
+    bits.append("</article>")
     return "".join(bits)
 
 
@@ -394,6 +379,35 @@ def set_display_name(code: str) -> str:
     if m:
         return m.group(1).strip()
     return ""
+
+
+def _cells(line: str) -> list[str]:
+    return [html.unescape(re.sub(r"<[^>]+>|\*\*|`", "", c)).strip() for c in line.strip().strip("|").split("|")]
+
+
+def color_pairs(md: str) -> list[dict]:
+    """The first table with a WR and a Pair column, as [{pair, wr, name, about}].
+
+    Sets name the describing column differently (Plan, Theme, Name); a set without
+    such a table has no strip."""
+    lines = md.split("\n")
+    at = next((i for i, l in enumerate(lines) if l.startswith("|") and {"WR", "Pair"} <= set(_cells(l))), None)
+    if at is None:
+        return []
+    cols = _cells(lines[at])
+    wr, pair = cols.index("WR"), cols.index("Pair")
+    plan = next((cols.index(c) for c in ("Name", "Theme", "Plan") if c in cols), None)
+    out = []
+    for line in lines[at + 2:]:
+        if not line.startswith("|"):
+            break
+        c = _cells(line) + [""] * len(cols)
+        if not re.fullmatch(r"[\d.]+%", c[wr]):
+            continue
+        out.append({"pair": c[pair].replace("/", ""), "wr": c[wr],
+                    "name": "" if plan is None else re.split(r" — |[.;:]", c[plan])[0].strip(),
+                    "about": "\n".join("%s: %s" % (k, c[i]) for i, k in enumerate(cols) if i not in (wr, pair) and c[i])})
+    return out
 
 
 def parse_set(path: Path) -> dict:
@@ -453,7 +467,7 @@ def parse_set(path: Path) -> dict:
             "id": slug(name),
             "html": grid,
             "count": count,
-            "dot": SECTION_DOT.get(name.lower(), "var(--text-3)"),
+            "dot": SECTION_DOT.get(name.lower(), "c"),
         })
 
     total = sum(s["count"] for s in sections)
@@ -481,6 +495,7 @@ def parse_set(path: Path) -> dict:
         "grade_src": grade_src,
         "guides": guides,
         "scale": scale,
+        "pairs": color_pairs(raw),
         "credit": review_credit(code, raw),
         "mtime": dt.datetime.fromtimestamp(path.stat().st_mtime),
         "bytes": path.stat().st_size,
@@ -490,11 +505,6 @@ def parse_set(path: Path) -> dict:
 # --------------------------------------------------------------------------
 # Page templates.
 # --------------------------------------------------------------------------
-
-SEARCH_SVG = ('<svg width="13" height="13" viewBox="0 0 16 16" fill="none" '
-              'stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
-              '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14.5 14.5"/></svg>')
-
 
 def shell(title: str, head_extra: str, body: str, depth: int) -> str:
     up = "../" * depth
@@ -507,7 +517,7 @@ def shell(title: str, head_extra: str, body: str, depth: int) -> str:
 <meta name="description" content="{html.escape(SITE_TAGLINE)}">
 <meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="{up}assets/site.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><rect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%230a0c10%22/><rect x=%224%22 y=%223%22 width=%228%22 height=%2210%22 rx=%221.5%22 fill=%22%23d8b46a%22/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><rect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231b1c1f%22/><rect x=%224%22 y=%223%22 width=%228%22 height=%2210%22 rx=%221.5%22 fill=%22%238fb3ff%22/></svg>">
 {head_extra}</head>
 <body>
 {body}
@@ -517,16 +527,27 @@ def shell(title: str, head_extra: str, body: str, depth: int) -> str:
 """
 
 
+def masthead(title: str, sub: str, links: list[tuple[str, str]], depth: int, tabs: str = "") -> str:
+    """The top of every page: name, one line about it, links out, and the page's tabs."""
+    tools = "".join('<a class="btn" href="%s"%s>%s</a>'
+                    % (html.escape(href, quote=True),
+                       ' target="_blank" rel="noopener"' if href.startswith("http") else "", html.escape(label))
+                    for label, href in links)
+    home = '<a href="%sindex.html">All sets</a>' % ("../" * depth) if depth else ""
+    return ('<header class="masthead"><div class="title"><h1>%s</h1><p>%s</p></div><div class="tools">%s</div></header>'
+            '<nav class="tabs" aria-label="Pages">%s%s</nav>' % (title, html.escape(sub), tools, home, tabs))
+
+
 def footer(depth: int) -> str:
     up = "../" * depth
-    return f"""<footer class="foot"><div class="wrap">
+    return f"""<footer class="foot">
 <p>Generated from the Markdown in <a href="{REPO_URL}/tree/main/card-reference" target="_blank" rel="noopener"><code>card-reference/</code></a>
 by <code>build_site.py</code> — rebuild with <code>python3 card-reference/build_site.py</code>.</p>
 <p>Card images are hotlinked from <a href="https://scryfall.com/" target="_blank" rel="noopener">Scryfall</a> and TCGplayer; win-rate data from
 <a href="https://www.17lands.com/" target="_blank" rel="noopener">17Lands</a>. Magic: The Gathering is &copy; Wizards of the Coast — an
 unofficial fan project, not affiliated with or endorsed by Wizards.</p>
-<p><a href="{up}index.html">All sets</a> &middot; <a href="{REPO_URL}" target="_blank" rel="noopener">mtg-draft on GitHub</a></p>
-</div></footer>"""
+<p><a href="{up}index.html">All sets</a>, <a href="{REPO_URL}" target="_blank" rel="noopener">mtg-draft on GitHub</a></p>
+</footer>"""
 
 
 PRERELEASE_SKIP = {"README"}
@@ -566,101 +587,35 @@ def collect_prerelease(src: Path) -> list[dict]:
 
 
 def render_prerelease(doc: dict) -> str:
-    extra = ""
+    links = [("GitHub", REPO_URL)]
     if doc["standalone"]:
-        extra = ('<p class="lede"><a href="%s-standalone.html">Open the standalone printable version</a>'
-                 ' — self-contained, styled for a phone.</p>' % html.escape(doc["stem"]))
-    body = f"""<header class="topbar" id="top"><div class="wrap">
-  <span class="brand"><a href="../index.html"><span class="pipmark">&#9670;</span>{SITE_TITLE}</a></span>
-  <span class="setbadge">{html.escape(doc['code'])}</span>
-  <div class="toolbar">
-    <a class="crumb" href="../sets/{html.escape(doc['code'])}.html">Card reference &#8594;</a>
-  </div>
-</div></header>
-
-<main class="wrap">
-  <section class="sethead">
-    <h1>{html.escape(doc['title'])}</h1>
-    <p class="lede">{html.escape(doc['kind'])} &middot; {doc['words']:,} words</p>
-    {extra}
-  </section>
-  <section class="brief">
-    <div class="briefbody prose">{doc['html']}</div>
-  </section>
-</main>
-{footer(1)}"""
+        links.insert(0, ("Printable version", "%s-standalone.html" % doc["stem"]))
+    code = html.escape(doc["code"])
+    tabs = '<a href="../sets/%s.html">%s cards</a><a aria-current="page">%s</a>' % (code, code, html.escape(doc["kind"]))
+    body = f"""<main class="page">
+{masthead("%s <span>%s</span>" % (html.escape(doc['kind']), code), "For the prerelease, %s words" % format(doc['words'], ','), links, 1, tabs)}
+<div class="prose">{doc['html']}</div>
+{footer(1)}
+</main>"""
     return shell("%s — %s" % (doc["title"], SITE_TITLE), "", body, depth=1)
 
 
 def render_index(sets: list[dict], pre: list[dict]) -> str:
     total_cards = sum(s["total"] for s in sets)
-    briefs = sum(1 for s in sets if s["has_brief"])
+    cards = "".join(
+        '<a href="sets/%s.html"><b>%s</b><span>%s</span><small>%d cards</small></a>'
+        % (s["code"], s["code"], html.escape(s["name"] or "Draft set reference"), s["total"]) for s in sets)
+    guides = "".join('<a href="prerelease/%s.html"><b>%s</b><span>%s</span></a>'
+                     % (html.escape(d["stem"]), html.escape(d["code"]), html.escape(d["kind"]))
+                     for d in sorted(pre, key=lambda x: (x["code"], x["onepager"])))
+    pre_section = '<h2>Prerelease guides</h2><nav class="sets">%s</nav>' % guides if pre else ""
 
-    cards = []
-    for s in sets:
-        by = {sec["id"]: sec for sec in s["sections"]}
-        segs, key = [], []
-        for name in SECTION_ORDER:
-            sec = by.get(name)
-            if not sec or not sec["count"]:
-                continue
-            pct = 100.0 * sec["count"] / max(s["total"], 1)
-            segs.append('<span style="width:%.2f%%;background:%s"></span>' % (pct, sec["dot"]))
-        tags = []
-        if s["grade_src"]:
-            tags.append('<span class="tag">%s</span>' % html.escape(s["grade_src"]))
-        if s["has_brief"]:
-            tags.append('<span class="tag on">Format brief</span>')
-        elif s["brief_html"]:
-            tags.append('<span class="tag">Archetype guide</span>')
-        tags.append('<span class="tag">%d sections</span>' % len(s["sections"]))
-
-        cards.append(f"""<a class="setcard" href="sets/{s['code']}.html">
-  <div class="row"><span class="code">{s['code']}</span><span class="cards">{s['total']} cards</span></div>
-  <p class="sub">{html.escape(s['name'] or 'Draft set reference')}</p>
-  <div class="bar">{''.join(segs)}</div>
-  <div class="tags">{''.join(tags)}</div>
-</a>""")
-
-    pre_section = ""
-    if pre:
-        by_code = {}
-        for d in pre:
-            by_code.setdefault(d["code"], []).append(d)
-        rows = []
-        for code in sorted(by_code):
-            links = "".join(
-                '<a class="tag on" href="prerelease/%s.html">%s</a>' % (html.escape(d["stem"]), html.escape(d["kind"]))
-                for d in sorted(by_code[code], key=lambda x: x["onepager"])
-            )
-            rows.append('<div class="setcard"><div class="row"><span class="code">%s</span></div>'
-                        '<p class="sub">Event-day documents</p><div class="tags">%s</div></div>'
-                        % (html.escape(code), links))
-        pre_section = ('<p class="section-label">Prerelease guides</p>'
-                       '<div class="setgrid">%s</div>' % "".join(rows))
-
-    body = f"""<header class="topbar" id="top"><div class="wrap">
-  <span class="brand"><span class="pipmark">&#9670;</span>{SITE_TITLE}</span>
-  <div class="toolbar"><a class="crumb" href="{REPO_URL}" target="_blank" rel="noopener">GitHub &#8599;</a></div>
-</div></header>
-
-<main class="wrap">
-  <section class="hero">
-    <h1>Every card in the set,<br><span class="accent">ranked and annotated.</span></h1>
-    <p class="lede">{SITE_TAGLINE}</p>
-    <div class="statline">
-      <div><span class="n">{len(sets)}</span><span class="k">sets</span></div>
-      <div><span class="n">{total_cards:,}</span><span class="k">card tiles</span></div>
-      <div><span class="n">{briefs}</span><span class="k">format briefs</span></div>
-    </div>
-  </section>
-
-  <p class="section-label">Choose a set</p>
-  <div class="setgrid">{''.join(cards)}</div>
-
-  {pre_section}
-
-  <p class="section-label">How to read a tile</p>
+    body = f"""<main class="page">
+{masthead(SITE_TITLE, "%d sets, %s cards, graded by 17Lands win rate" % (len(sets), format(total_cards, ',')), [("GitHub", REPO_URL)], 0)}
+<h2>Sets</h2>
+<nav class="sets">{cards}</nav>
+{pre_section}
+<h2>How to read a card</h2>
   <div class="prose">
     <p><strong>GIH</strong> — games-in-hand win rate, the primary signal.
        <strong>IWD</strong> — improvement when drawn, in percentage points.
@@ -671,7 +626,7 @@ def render_index(sets: list[dict], pre: list[dict]) -> str:
     <p>A win rate is the win rate of <em>the decks that drafted the card</em>, not a context-free
        score — build-around payoffs post their deck's number. The AI take and the expert notes on
        each tile exist to say which deck a number belongs to.</p>
-    <p>The badge on each tile is a letter for the GIH win rate measured against the rest of its set
+    <p>The big letter on each card stands for the GIH win rate measured against the rest of its set
        &mdash; A is 1.5 standard deviations above the set&rsquo;s average card or more, C is average, F is
        1.5 below &mdash; so a reader doesn&rsquo;t have to remember that 56% is average in one set and good in
        another.</p>
@@ -679,85 +634,83 @@ def render_index(sets: list[dict], pre: list[dict]) -> str:
        whole pack side by side. A name that matches no card searches every note instead. Any letter key
        starts a search, <kbd>/</kbd> focuses the box and <kbd>Esc</kbd> clears it.</p>
   </div>
-</main>
-{footer(0)}"""
+{footer(0)}
+</main>"""
     return shell(SITE_TITLE, "", body, depth=0)
 
 
 def render_set(s: dict, pre: list[dict] | None = None) -> str:
-    jump = "".join(
-        '<a href="#%s" data-c="1" style="--dot:%s">%s<b>%d</b></a>'
-        % (sec["id"], sec["dot"], html.escape(sec["name"]), sec["count"])
-        for sec in s["sections"]
-    )
-    brief_title = ("Format brief &mdash; archetypes, draft plan, deckbuilding"
-                   if s["has_brief"] else "Archetypes &amp; format notes")
-    if s["brief_html"]:
-        jump = '<a href="#brief">%s</a>' % ("Format brief" if s["has_brief"] else "Archetypes") + jump
-
+    jump = "".join('<a href="#%s"><i class="pip %s"></i>%s<b>%d</b></a>'
+                   % (sec["id"], sec["dot"], html.escape(sec["name"]), sec["count"]) for sec in s["sections"])
     sections = "".join(
-        f"""<section class="cardsection" id="{sec['id']}" data-total="{sec['count']}" style="--dot:{sec['dot']}">
-  <h2 id="{sec['id']}-h">{html.escape(sec['name'])}<span class="n">{sec['count']}</span></h2>
-  {sec['html']}
+        f"""<section class="cardsection" id="{sec['id']}" data-total="{sec['count']}" data-dot="{sec['dot']}">
+<h2><i class="pip {sec['dot']}"></i>{html.escape(sec['name'])}<span class="n">{sec['count']}</span></h2>
+{sec['html']}
 </section>"""
         for sec in s["sections"]
     )
-
+    guide_name = "Format guide" if s["has_brief"] else "Archetypes"
     brief = ""
     if s["brief_html"]:
-        brief = f"""<section class="brief" id="brief">
-  <h2 class="brieftitle">{brief_title}
-    <span class="hint">{s['brief_words']:,} words</span></h2>
-  <div class="briefbody prose">{s['brief_html']}</div>
-</section>"""
+        brief = '<section id="brief"><div class="prose">%s</div></section>' % s["brief_html"]
+    pairs = "".join('<a href="#brief" title="%s"><b>%s</b> %s<span>%s</span></a>'
+                    % tuple(html.escape(p[k], quote=True) for k in ("about", "pair", "wr", "name")) for p in s.get("pairs", []))
+    if pairs:
+        pairs = '<nav class="pairs" aria-label="Color pairs by win rate">%s</nav>' % pairs
 
-    chips = "".join(
-        '<button class="chip" data-rarity="%s" aria-pressed="false">%s</button>' % (r.lower(), r)
-        for r in ("Common", "Uncommon", "Rare", "Mythic")
-    )
+    def seg(kind: str, label: str, options) -> str:
+        return '<div class="seg" role="group" aria-label="%s">%s</div>' % (label, "".join(
+            '<button type="button" data-%s="%s" aria-pressed="%s">%s</button>' % (kind, v, "true" if i == 0 else "false", t)
+            for i, (v, t) in enumerate(options)))
+    views = seg("view", "Show as", [("cards", "Cards"), ("list", "List"), ("tiers", "Tiers")])
+    rarities = seg("rarity", "Rarity", [("", "All")] + [(r.lower(), r) for r in ("Common", "Uncommon", "Rare", "Mythic")])
 
-    pre_links = "".join(
-        '<a class="crumb" href="../prerelease/%s.html">%s &#8594;</a>'
-        % (html.escape(d["stem"]), html.escape(d["kind"]))
-        for d in sorted(pre or [], key=lambda x: x["onepager"])
-        if d["code"] == s["code"]
-    )
+    pre_tabs = "".join('<a href="../prerelease/%s.html">%s</a>' % (html.escape(d["stem"]), html.escape(d["kind"]))
+                       for d in sorted(pre or [], key=lambda x: x["onepager"]) if d["code"] == s["code"])
     name = s["name"] or ""
     gradekey = ""
     if s.get("scale"):
         mean, sd, n = s["scale"]
         gradekey = (
-            '<p class="gradekey">The badge on each tile grades its GIH win rate against %s\'s %d rated '
+            '<p class="gradekey">The big letter on each card grades its GIH win rate against %s\'s %d rated '
             'cards (average %.1f%%, &sigma; %.1f points): <span class="grade t-a"><b>A</b></span> +1.5&sigma; '
             'and up, <span class="grade t-b"><b>B</b></span> +0.5&sigma;, <span class="grade t-c"><b>C</b></span> '
             'within &plusmn;0.5&sigma;, <span class="grade t-d"><b>D</b></span> &minus;0.5&sigma;, '
             '<span class="grade t-f"><b>F</b></span> &minus;1.5&sigma; and below; + and &minus; are the top and '
             'bottom third of a band. The letter grades inside the notes are the reviewers\' own. To read a pack, '
             'search several names separated by commas.</p>' % (html.escape(s["code"]), n, mean, sd))
-    body = f"""<header class="topbar" id="top"><div class="wrap">
-  <span class="brand"><a href="../index.html"><span class="pipmark">&#9670;</span>{SITE_TITLE}</a></span>
-  <span class="setbadge">{s['code']}</span>
-  <div class="toolbar">
-    <label class="search">{SEARCH_SVG}<input id="q" type="search" placeholder="Card names &mdash; commas for several" aria-label="Find cards by name; separate several names with commas" autocomplete="off" spellcheck="false"></label>
-    <div class="chips">{chips}</div>
-    <span class="count" id="count">{s['total']} cards</span>
-    {pre_links}
-  </div>
-</div></header>
-<nav class="jump"><div class="wrap">{jump}</div></nav>
-
-<main class="wrap">
-  <section class="sethead">
-    <h1>{s['code']}{' &middot; ' + html.escape(name) if name else ''}</h1>
-    <div class="prose">{s['hero_html']}</div>
-    {gradekey}
-    {s.get("credit", "")}
-    {brief}
-  </section>
-  {sections}
-  <p class="empty">No cards match that search.</p>
+    sub = "Graded by 17Lands win rate, set average %.1f%%" % s["scale"][0] if s.get("scale") else "No win rates yet"
+    source = "%s/blob/main/card-reference/%s-card-reference.md" % (REPO_URL, s["code"])
+    tabs = '<a href="#top" data-tab="cards" aria-current="page">%s cards</a><a href="#guide" data-tab="guide">%s</a>%s' % (
+        s["code"], guide_name, pre_tabs)
+    # The cards come first; the guide is the second tab (site.js), or simply follows them without JavaScript.
+    body = f"""<main class="page" id="top">
+{masthead("%s <span>%s</span>" % (html.escape(name or s['code']), s['code'] if name else ""), sub, [("Markdown", source), ("GitHub", REPO_URL)], 1, tabs)}
+<div id="cards">
+{pairs}
+<div class="stick">
+<div class="bar">
+<input id="q" type="search" placeholder="Card name, or a whole pack with commas" aria-label="Find cards by name; separate several names with commas" autocomplete="off" spellcheck="false">
+{views}{rarities}
+<label>Order <select id="order"><option value="pick">Pick order</option><option value="wr">Win rate</option></select></label>
+<button type="button" class="btn" id="notes" aria-pressed="false">Hide notes</button>
+<span class="count" id="count" role="status">{s['total']} cards</span>
+</div>
+<nav class="jump" aria-label="Colors">{jump}</nav>
+</div>
+<div id="tiers" hidden></div>
+<div id="sections">{sections}</div>
+<p class="empty">No card matches. Try part of a name.</p>
+</div>
+<div id="guide">
+<div class="prose">{s['hero_html']}</div>
+{gradekey}
+{s.get("credit", "")}
+{brief}
+</div>
+{footer(1)}
 </main>
-{footer(1)}"""
+<dialog id="card" aria-label="Card"><button type="button" class="btn">Close</button><div></div></dialog>"""
     title = "%s — %s" % (s["code"], SITE_TITLE)
     return shell(title, "", body, depth=1)
 

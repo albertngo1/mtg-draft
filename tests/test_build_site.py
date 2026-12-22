@@ -90,6 +90,41 @@ class SetPageTests(unittest.TestCase):
         self.assertIn("<strong>874:</strong>", self.page)     # note emphasis renders, no literal **
         self.assertNotIn("**874", self.page)
 
+    def test_a_card_says_its_rarity_and_colors_and_uses_the_smaller_picture(self):
+        self.assertIn('<p class="meta">Mythic, W</p>', self.page)
+        self.assertIn('data-gih="64.0"', self.page)
+        self.assertIn('data-gih=""', self.page)
+        cell = tile("Big", 60).replace("https://example.invalid/Big.jpg", "https://cards.scryfall.io/large/front/a/b/x.jpg")
+        got = build_site.render_tile(cell[cell.index(">") + 1:-len("</td>")])
+        self.assertIn('href="https://cards.scryfall.io/large/front/a/b/x.jpg"', got)
+        self.assertIn('src="https://cards.scryfall.io/normal/front/a/b/x.jpg"', got)
+
+    def test_a_tile_of_an_unknown_shape_loses_nothing(self):
+        self.assertIn("odd <i>one</i>", build_site.render_tile("odd <i>one</i>"))
+
+    def test_the_cards_come_before_the_guide_and_both_are_there_without_the_script(self):
+        self.assertLess(self.page.index('id="cards"'), self.page.index('id="guide"'))
+        self.assertNotIn('id="guide" hidden', self.page)
+        for view in ("cards", "list", "tiers"):
+            self.assertIn('data-view="%s"' % view, self.page)
+
+    def test_color_pairs_come_from_the_archetype_table(self):
+        md = ("text\n| WR | Share | Pair | Plan |\n|---|---|---|---|\n| **55.9%** | 9% | **B/R** | Lizards \u2014 burn <b>& more</b> |\n"
+              "| \u2014 | 1% | WU | Birds |\n| 51% | 2% | UR |\n\n| WR | Pair |\n|---|---|\n| 1% | XX |\n")
+        self.assertEqual(build_site.color_pairs(md), [
+            {"pair": "BR", "wr": "55.9%", "name": "Lizards", "about": "Share: 9%\nPlan: Lizards \u2014 burn & more"},
+            {"pair": "UR", "wr": "51%", "name": "", "about": "Share: 2%"}])
+        self.assertEqual(build_site.color_pairs(SET_MD), [])
+        self.assertNotIn('class="pairs"', self.page)
+
+    def test_every_set_on_disk_keeps_every_card_and_gets_its_pairs(self):
+        for path in sorted((REPO / "card-reference").glob("*-card-reference.md")):
+            with self.subTest(path.name):
+                parsed = build_site.parse_set(path)
+                page = build_site.render_set(parsed, [])
+                self.assertEqual(page.count('<article class="tile"'), path.read_text(encoding="utf-8").count("<td"))
+                self.assertGreaterEqual(len(parsed["pairs"]), 1)
+
     def test_grade_key_and_pack_search_box(self):
         self.assertIn('class="gradekey"', self.page)
         self.assertIn("TST's 4 rated cards", self.page)
@@ -103,7 +138,7 @@ class SiteScriptTests(unittest.TestCase):
         self.assertIn("split(',')", js)
         self.assertIn("'filtering'", js)
         css = (REPO / "card-reference" / "site" / "site.css").read_text(encoding="utf-8")
-        self.assertIn("body.filtering .sethead { display: none; }", css)
+        self.assertIn("body.filtering .pairs { display: none; }", css)
 
 
 class ReviewCreditTests(unittest.TestCase):
@@ -133,12 +168,10 @@ class ReviewCreditTests(unittest.TestCase):
 
 class SectionLinkTests(unittest.TestCase):
     def test_the_section_links_sit_under_the_whole_top_bar(self):
-        # A fixed offset hid them behind the bar wherever it wraps (128px tall on a phone, not 96).
+        # A fixed offset hid them behind the bar wherever it wraps.
         css = (REPO / "card-reference" / "site" / "site.css").read_text(encoding="utf-8")
         js = (REPO / "card-reference" / "site" / "site.js").read_text(encoding="utf-8")
-        rules = re.findall(r"\.jump\s*\{([^}]*)\}", css)
-        self.assertIn("top: var(--bar)", rules[0])
-        self.assertFalse([r for r in rules[1:] if re.search(r"\btop:", r)])
+        self.assertIn("scroll-padding-top: calc(var(--bar)", css)
         self.assertIn("setProperty('--bar', bar.offsetHeight + 'px')", js)
 
     def test_a_section_link_holds_its_target(self):

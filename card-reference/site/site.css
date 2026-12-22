@@ -1,386 +1,243 @@
-/* MTG Card Reference — static site styles.
-   Generated site lives in /docs; this file is copied to /docs/assets/site.css
-   by card-reference/build_site.py. No external fonts, no CDN. */
+/* MTG Card Reference: static site styles. build_site.py copies this file to assets/site.css.
+   No external fonts, no CDN. Flat dark gray, white text, one blue for links; green, amber and red
+   only on the grades. Cards are small so a pack or a color fits on a screen. */
 
 :root {
   color-scheme: dark;
 
-  --ink:        #0a0c10;
-  --ink-2:      #10141b;
-  --panel:      #151a23;
-  --panel-2:    #1b212c;
-  --line:       #242c3a;
-  --line-soft:  #1d2431;
+  --bg:         #1b1c1f;
+  --well:       #141518;
+  --card:       #25262a;
+  --selected:   #303237;
+  --line:       #34363c;
+  --line-2:     #4a4d55;
 
-  --text:       #e6ebf2;
-  --text-2:     #a7b3c4;
-  --text-3:     #71809a;
+  --text:       #f4f5f7;
+  --text-2:     #cfd1d7;
+  --text-3:     #a2a6b0;
+  --link:       #8fb3ff;
 
-  --gold:       #d8b46a;
-  --gold-dim:   #8d7539;
-  --link:       #7cb7f0;
-
-  --w: #e9e2cd;
-  --u: #6fb1e8;
-  --b: #b08ec9;
-  --r: #e87a63;
-  --g: #6fbe8c;
+  --w: #f0e6d2;
+  --u: #7fb4e0;
+  --b: #b9a7b0;
+  --r: #e08a7f;
+  --g: #7fb98a;
   --m: #d8b46a;
-  --c: #9aa7ba;
+  --c: #a2a6b0;
   --l: #b79a72;
 
-  --radius: 12px;
-  --wrap: 1120px;
-  --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-* { box-sizing: border-box; }
-
-/* --bar is the top bar's real height, kept up to date by site.js: it wraps to two or three rows on
-   narrow screens. The value here is for one row, the phone one below for its usual three. */
-html { --bar: 55px; scroll-behavior: smooth; scroll-padding-top: calc(var(--bar) + 65px); }
-
-body {
-  margin: 0;
-  background:
-    radial-gradient(1100px 520px at 50% -280px, #182031 0%, transparent 70%),
-    var(--ink);
-  color: var(--text);
-  font: 15px/1.65 var(--sans);
-  -webkit-text-size-adjust: 100%;
-}
-
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+/* --bar is the sticky bar's real height, kept up to date by site.js */
+html { --bar: 78px; scroll-padding-top: calc(var(--bar) + 6px); }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); -webkit-text-size-adjust: 100%; }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.page { max-width: 1760px; margin: 0 auto; padding: 14px 28px 40px; }
 
-.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 48px; }
-.narrow { max-width: 940px; }
+/* ---------- top of the page ---------- */
 
-/* ---------- top bar ---------- */
-
-.topbar {
-  position: sticky; top: 0; z-index: 50;
-  background: rgba(10, 12, 16, .86);
-  backdrop-filter: saturate(140%) blur(10px);
-  -webkit-backdrop-filter: saturate(140%) blur(10px);
-  border-bottom: 1px solid var(--line);
+.masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
+.title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+h1 { margin: 0; font-size: 23px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+h1 span { color: var(--text-3); }
+.title p { margin: 0; font-size: 14px; color: var(--text-2); }
+.tools { display: flex; gap: 8px; }
+.btn, button.btn {
+  display: inline-block; padding: 5px 11px; font-size: 13px; line-height: 1.45; white-space: nowrap;
+  color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 6px;
 }
-.topbar .wrap { display: flex; align-items: center; gap: 14px; min-height: 54px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+.btn:hover { background: var(--selected); text-decoration: none; }
+.tabs { display: flex; gap: 2px 20px; margin-top: 6px; border-bottom: 1px solid var(--line); font-size: 14px; overflow-x: auto; scrollbar-width: none; }
+.tabs:empty { margin-top: 10px; }
+.tabs a { flex: none; padding: 6px 0; color: var(--text-3); border-bottom: 2px solid transparent; }
+.tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a[aria-current] { color: var(--text); font-weight: 600; border-color: var(--text); }
 
-.brand {
-  font-family: var(--serif); font-size: 16px; letter-spacing: .01em;
-  color: var(--text); white-space: nowrap;
-}
-.brand a { color: inherit; }
-.brand a:hover { color: var(--gold); text-decoration: none; }
-.brand .pipmark { color: var(--gold); margin-right: 7px; }
+.page > h2 { margin: 24px 0 6px; font-size: 16px; font-weight: 600; }
+.sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; }
+.sets a { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 14px; color: inherit; }
+.sets a:hover { background: var(--card); text-decoration: none; }
+.sets b { font-size: 15px; font-weight: 600; }
+.sets small { font-size: 12.5px; color: var(--text-3); }
 
-.crumb {
-  font-size: 13px; color: var(--text-2); white-space: nowrap;
-  border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px;
-}
-.crumb:hover { color: var(--text); border-color: var(--gold-dim); text-decoration: none; }
+/* ---------- a set: color pairs and the bar ---------- */
 
-.setbadge {
-  font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .12em;
-  color: var(--ink); background: var(--gold); border-radius: 6px; padding: 3px 9px;
-}
+.pip { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--c); }
+.pip.w { background: var(--w); } .pip.u { background: var(--u); } .pip.b { background: var(--b); } .pip.r { background: var(--r); }
+.pip.g { background: var(--g); } .pip.m { background: var(--m); } .pip.l { background: var(--l); }
 
-.toolbar { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pairs { display: flex; gap: 4px 14px; margin-top: 8px; }
+.pairs a { flex: 1 0 0; min-width: 72px; padding: 2px 0; font-size: 12.5px; line-height: 1.3; color: inherit; white-space: nowrap; }
+.pairs a:hover { background: var(--card); text-decoration: none; }
+.pairs b { margin-right: 4px; }
+.pairs span { display: block; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
 
-.search {
-  display: flex; align-items: center; gap: 7px;
-  background: var(--panel); border: 1px solid var(--line);
-  border-radius: 999px; padding: 5px 13px;
-}
-.search:focus-within { border-color: var(--gold-dim); }
-.search svg { flex: none; opacity: .55; }
-.search input {
-  background: none; border: 0; outline: none; color: var(--text);
-  font: 14px var(--sans); width: 236px; padding: 1px 0;
-}
-.search input::placeholder { color: var(--text-3); }
+.stick { position: sticky; top: 0; z-index: 5; padding-bottom: 6px; background: var(--bg); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 8px 0 5px; }
+.bar input { flex: 1 1 280px; max-width: 420px; }
+.bar input, .bar select { height: 31px; padding: 3px 8px; font: 13px var(--sans); color: var(--text); background: var(--well); border: 1px solid var(--line); border-radius: 6px; }
+.bar label, .count { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--well); }
+.seg button { padding: 5px 10px; font-size: 13px; color: var(--text-3); white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--selected); color: var(--text); font-weight: 500; }
+.seg button:focus-visible { outline-offset: -2px; }
+.jump { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 13px; }
+.jump a { flex: none; padding: 1px 0; color: var(--text-2); }
+.jump b { margin-left: 5px; font-weight: 400; color: var(--text-3); }
 
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip {
-  font: 12px/1 var(--sans); letter-spacing: .02em;
-  background: var(--panel); color: var(--text-2);
-  border: 1px solid var(--line); border-radius: 999px;
-  padding: 7px 11px; cursor: pointer;
-}
-.chip:hover { color: var(--text); border-color: var(--gold-dim); }
-.chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 600; }
+/* ---------- one card ---------- */
 
-.count { font: 12px var(--mono); color: var(--text-3); white-space: nowrap; }
-
-/* section jump strip */
-.jump {
-  position: sticky; top: var(--bar); z-index: 40;
-  background: rgba(10, 12, 16, .82);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line-soft);
-}
-.jump .wrap { display: flex; gap: 6px; overflow-x: auto; padding-top: 7px; padding-bottom: 7px; scrollbar-width: thin; }
-.jump a {
-  font: 12px/1 var(--sans); color: var(--text-2); white-space: nowrap;
-  border: 1px solid transparent; border-radius: 999px; padding: 6px 11px;
-}
-.jump a:hover { color: var(--text); background: var(--panel); text-decoration: none; }
-.jump a b { color: var(--text-3); font-weight: 400; margin-left: 5px; font-family: var(--mono); font-size: 11px; }
-.jump a[data-c] { border-left: 3px solid var(--dot, var(--text-3)); border-radius: 4px 999px 999px 4px; }
-
-/* ---------- hero / landing ---------- */
-
-.hero { padding: 54px 0 12px; }
-.hero h1 {
-  font-family: var(--serif); font-weight: 600; font-size: clamp(30px, 5vw, 46px);
-  line-height: 1.1; margin: 0 0 12px; letter-spacing: -.015em;
-}
-.hero h1 .accent { color: var(--gold); }
-.hero .lede { color: var(--text-2); max-width: 68ch; font-size: 16px; margin: 0 0 18px; }
-.hero .lede em { color: var(--text-3); }
-
-.statline { display: flex; gap: 30px; flex-wrap: wrap; padding: 18px 0 6px; border-top: 1px solid var(--line-soft); margin-top: 24px; }
-.statline div { display: flex; flex-direction: column; gap: 2px; }
-.statline .n { font-family: var(--serif); font-size: 26px; color: var(--gold); line-height: 1; }
-.statline .k { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
-
-.section-label {
-  font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
-  color: var(--text-3); margin: 44px 0 14px; display: flex; align-items: center; gap: 14px;
-}
-.section-label::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
-
-.setgrid {
-  display: grid; gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  padding-bottom: 20px;
-}
-.setcard {
-  display: flex; flex-direction: column; gap: 12px;
-  background: linear-gradient(180deg, var(--panel) 0%, var(--ink-2) 100%);
-  border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 18px 19px 16px; color: inherit;
-  transition: border-color .14s ease, transform .14s ease;
-}
-.setcard:hover { border-color: var(--gold-dim); transform: translateY(-2px); text-decoration: none; }
-.setcard .row { display: flex; align-items: baseline; gap: 10px; }
-.setcard .code { font-family: var(--serif); font-size: 30px; font-weight: 600; letter-spacing: .04em; line-height: 1; }
-.setcard .cards { margin-left: auto; font: 12px var(--mono); color: var(--text-3); }
-.setcard .sub { color: var(--text-2); font-size: 13.5px; margin: -4px 0 0; }
-.setcard .tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.tag {
-  font: 11px/1 var(--mono); letter-spacing: .04em; color: var(--text-2);
-  border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px;
-}
-.tag.on { color: var(--gold); border-color: var(--gold-dim); }
-
-.bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: var(--line-soft); }
-.bar span { display: block; }
-.barkey { display: flex; gap: 10px; flex-wrap: wrap; font: 11px var(--mono); color: var(--text-3); }
-.barkey i { font-style: normal; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
-
-/* ---------- set page ---------- */
-
-.sethead { padding: 40px 0 6px; }
-.sethead h1 {
-  font-family: var(--serif); font-weight: 600; font-size: clamp(26px, 4vw, 38px);
-  margin: 0 0 10px; letter-spacing: -.01em; line-height: 1.15;
-}
-.sethead .lede, .prose .lede { color: var(--text-2); }
-
-/* ONE column for the whole page. Prose, tables and the card grid all start and end on
-   the same two vertical lines — the way the Markdown reference reads. A capped measure
-   on the prose alone gave the page three different left edges. The column itself is
-   sized (--wrap) so a full-width line of body copy is still a sane length. */
-.prose { max-width: none; }
-.prose h2 {
-  font-family: var(--serif); font-weight: 600; font-size: 22px;
-  margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft);
-}
-.prose h3 { font-family: var(--serif); font-weight: 600; font-size: 18px; margin: 28px 0 8px; color: var(--text); }
-.prose p { margin: 0 0 14px; }
-.prose ul, .prose ol { margin: 0 0 16px; padding-left: 22px; }
-.prose li { margin: 0 0 8px; }
-.prose li::marker { color: var(--gold-dim); }
-.prose strong { color: #f2f5f9; }
-.prose blockquote {
-  margin: 18px 0; padding: 12px 18px;
-  border-left: 3px solid var(--gold-dim); background: var(--ink-2);
-  border-radius: 0 8px 8px 0; color: var(--text-2);
-}
-.prose blockquote p:last-child { margin-bottom: 0; }
-.prose code { font: .88em var(--mono); background: var(--panel-2); border-radius: 4px; padding: .12em .4em; }
-
-.tablescroll { overflow-x: auto; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 10px; }
-.prose table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-.prose th, .prose td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
-.prose thead th { background: var(--panel-2); color: var(--text-2); font-weight: 600; white-space: nowrap; }
-.prose tbody tr:last-child td { border-bottom: 0; }
-.prose tbody tr:hover td { background: rgba(255,255,255,.018); }
-
-/* No panel and no inner padding: a boxed brief was the one block on the page whose
-   text started 20px in from every other block's left edge. It is a heading and prose,
-   exactly as it is in the Markdown. */
-.brief { margin: 26px 0 10px; }
-.brief > .brieftitle {
-  padding: 15px 0; margin: 0; border-bottom: 1px solid var(--line-soft);
-  font-family: var(--serif); font-size: 19px; font-weight: 600; color: var(--text);
-  display: flex; align-items: center; gap: 10px;
-}
-.brief > .brieftitle .hint { margin-left: auto; font: 11px var(--mono); color: var(--text-3); }
-.brief > .briefbody { padding: 4px 0 22px; }
-.brief > .briefbody > :first-child { margin-top: 16px; }
-
-/* ---------- card grid ---------- */
-
-.cardsection { padding-top: 12px; }
-.cardsection > h2 {
-  font-family: var(--serif); font-weight: 600; font-size: 24px;
-  margin: 40px 0 16px; padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-  display: flex; align-items: baseline; gap: 12px;
-  scroll-margin-top: 116px;
-}
-.cardsection > h2::before {
-  content: ""; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--dot, var(--text-3)); flex: none;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dot, #888) 22%, transparent);
-}
-.cardsection > h2 .n { margin-left: auto; font: 12px var(--mono); color: var(--text-3); }
-
-/* Three columns, matching the <td width="33%"> cells of the Markdown reference.
-   Fixed rather than auto-fill: the tiles carry a full AI take plus every expert note,
-   so a five-across grid squeezed each one into a 20-character measure. */
-.grid {
-  display: grid; gap: 20px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-@media (max-width: 1080px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
+.cardsection { padding-bottom: 14px; }
+.cardsection h2 { margin: 0 0 7px; font-size: 16px; font-weight: 600; }
+.cardsection .n { margin-left: 6px; color: var(--text-3); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 9px; }
 .tile {
-  display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--line);
-  border-radius: var(--radius); overflow: hidden;
-  content-visibility: auto; contain-intrinsic-size: auto 640px;
+  display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 0 10px; align-content: start;
+  padding: 10px 11px; background: var(--card); border-radius: 8px;
+  content-visibility: auto; contain-intrinsic-size: auto 330px;
 }
-.tile:hover { border-color: var(--line); }
-.tile .art { display: block; background: var(--ink); text-align: left; padding: 14px 16px 0; }
-.tile .art img {
-  width: 100%; max-width: 300px; height: auto;
-  object-fit: contain; border-radius: 9px; display: block;
-  background: var(--ink-2);
-}
-/* Left-aligned, single column of blocks — the reading order of a Markdown table cell:
-   image, name, colour/rarity, stat lines, AI take, notes. */
-.tile .body {
-  padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 7px; flex: 1;
-  text-align: left; align-items: stretch;
-}
-
-.cname { font-family: var(--serif); font-size: 17.5px; font-weight: 600; line-height: 1.25; margin: 0; }
-/* One flowing middot-separated line per stat row, exactly as the Markdown renders it.
-   Chips made every tile a grid of pills and buried the one number that matters. */
-.stats {
-  display: block; margin: 0; padding: 0; list-style: none;
-  font: 12px/1.75 var(--mono);
-}
-.stats li { display: inline; }
-.stats li + li::before { content: " · "; color: var(--line); }
-/* The label is scaffolding; the number is the content. Labels stay quiet and the
-   values carry full text contrast, so a stat line reads as numbers rather than as
-   one flat grey string. */
-.stats li .k { color: var(--text-3); font-size: 10.5px; letter-spacing: .03em; }
-.stats li .v { margin-left: 4px; color: var(--text); font-weight: 600; }
-.stats li.gih .k { color: var(--gold); }
-.stats li.gih .v { color: var(--gold); font-weight: 700; font-size: 13px; }
-.stats.sub { margin-top: 0; }
-.stats.sub li .v { color: var(--text-2); font-weight: 500; }
-
-/* The AI take is the actual analysis — it leads the tile. Gold is reserved for the
-   phrases inside it, which is the thing worth spotting at a glance. */
-.ai { font-size: 13.5px; line-height: 1.6; color: var(--text); margin: 4px 0 0; text-align: left; }
-.ai b, .ai strong { color: var(--gold); font-weight: 600; }
-
-.notes { margin-top: 3px; padding-top: 11px; border-top: 1px solid var(--line-soft); }
-.notes .note {
-  font-size: 12.5px; line-height: 1.55; color: var(--text-2);
-  margin: 0 0 8px;
-}
-.notes .note:last-child { margin-bottom: 0; }
-.notes .note b { color: var(--text); }
-
-.tile[hidden] { display: none; }
-.cardsection[hidden] { display: none; }
-
-/* The grade: GIH graded against the set's own average (build_site.grade_for).
-   The one loud thing on a tile, so it reads first in a grid of eleven or a pack
-   of fourteen. Tier colours are local to the badge, not palette tokens: green
-   for above the set, red for below, the number itself stays gold. */
-.grade {
-  --good: #74d39a; --bad: #ee8a78;
-  display: inline-flex; align-items: center; gap: 9px; margin: 1px 0 2px; white-space: nowrap;
-}
-.grade b {
-  --tone: var(--text-2);
-  font: 700 16px/1 var(--mono); min-width: 2.6ch; text-align: center;
-  padding: 5px 7px; border-radius: 7px;
-  color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent);
-}
-.grade > span { font: 700 16px/1 var(--mono); color: var(--gold); }
-.grade.t-a b { background: var(--good); color: #062614; }
-.grade.t-b b { --tone: var(--good); }
-.grade.t-c b { --tone: var(--text-2); background: var(--panel-2); }
-.grade.t-d b { --tone: var(--bad); }
-.grade.t-f b { --tone: var(--bad); background: color-mix(in srgb, var(--bad) 26%, transparent); }
-.grade.t-none b { --tone: var(--text-3); background: var(--panel-2); }
-.grade.t-none > span { font: 12px var(--sans); color: var(--text-3); }
-.gradekey { color: var(--text-2); font-size: 13px; line-height: 1.9; margin: 4px 0 18px; }
-.gradekey .grade { margin: 0 2px; vertical-align: 1px; }
-.gradekey .grade b { font-size: 11px; padding: 1px 6px; min-width: 0; }
-
-/* While a search or rarity filter is on, the results come straight under the bar. */
-body.filtering .sethead { display: none; }
-body.filtering .cardsection > h2 { margin-top: 18px; }
-
-.empty {
-  display: none; text-align: center; color: var(--text-3);
-  padding: 60px 0; font-size: 15px;
-}
+.tile.plain { display: block; }
+.art img { display: block; width: 100%; height: auto; border-radius: 5px; background: var(--well); }
+.cname { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.2; }
+.meta { margin: 1px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--text-3); }
+.grade { display: flex; align-items: baseline; gap: 8px; margin: 3px 0 2px; white-space: nowrap; }
+.grade b { font-size: 22px; font-weight: 700; line-height: 1; }
+.grade span { font-size: 15px; font-weight: 600; }
+.t-a b { color: #6fd3a0; } .t-b b { color: #a5c8ff; } .t-c b { color: var(--text-2); } .t-d b { color: #f2b75c; } .t-f b { color: #ff8079; }
+.t-none b, .t-none span { color: var(--text-3); font-weight: 400; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.5; }
+.stats li { display: flex; justify-content: space-between; }
+.stats .k { color: var(--text-3); }
+.stats .v { font-weight: 600; }
+.ai, .notes { grid-column: 1 / -1; }
+.ai { margin: 6px 0 0; font-size: 13px; line-height: 1.42; color: var(--text-2); }
+.ai b, .ai strong { color: var(--text); }
+.notes { margin-top: 6px; border-top: 1px solid var(--line); }
+.note { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
+.note b, .note strong { color: var(--text); }
+body.quiet #sections .ai, body.quiet #sections .notes { display: none; }
+.empty { display: none; padding: 40px 0; color: var(--text-3); }
 .empty.show { display: block; }
 
-/* ---------- footer / misc ---------- */
+/* While a search or rarity filter is on, the results come straight under the bar. */
+body.filtering .pairs { display: none; }
 
-.foot {
-  margin-top: 60px; border-top: 1px solid var(--line-soft);
-  padding: 24px 0 60px; color: var(--text-3); font-size: 12.5px;
+/* ---------- list: the same tile on one line; a click opens the whole card ---------- */
+
+.listhead { display: none; }
+body.list #sections .grid { display: block; }
+body.list #sections .listhead, body.list #sections .tile {
+  display: grid; grid-template-columns: 26px minmax(120px, 1.1fr) 92px 34px 52px repeat(5, 50px) 38px minmax(0, 3fr);
+  gap: 0 10px; align-items: center; padding: 2px 4px; font-size: 13px; background: none; border-bottom: 1px solid var(--line); border-radius: 0;
 }
-.foot p { margin: 0 0 6px; }
+body.list #sections .listhead { font-size: 12px; color: var(--text-3); }
+.listhead span:nth-child(n+5):nth-child(-n+11) { text-align: right; }
+body.list #sections .tile { cursor: pointer; content-visibility: visible; }
+body.list #sections .tile:hover { background: var(--card); }
+body.list #sections .tile > *, body.list #sections .tile .head > *, body.list #sections .tile .stats li, body.list #sections .tile .grade > * { grid-row: 1; }
+body.list #sections .head, body.list #sections .grade, body.list #sections .stats { display: contents; }
+body.list #sections .art { grid-column: 1; pointer-events: none; }
+body.list #sections .art img { height: 34px; object-fit: cover; object-position: 50% 18%; border-radius: 3px; }
+body.list #sections .cname { grid-column: 2; }
+body.list #sections .meta { grid-column: 3; margin: 0; }
+body.list #sections .cname, body.list #sections .meta, body.list #sections .ai { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.list #sections .grade b { grid-column: 4; font-size: 13px; line-height: inherit; }
+body.list #sections .grade span { grid-column: 5; font-size: 13px; font-weight: 400; text-align: right; }
+body.list #sections .stats li { justify-content: flex-end; }
+body.list #sections .stats .k { display: none; }
+body.list #sections .stats .v { font-weight: 400; }
+.s-iwd { --col: 6; } .s-alsa { --col: 7; } .s-oh { --col: 8; } .s-gd { --col: 9; } .s-play { --col: 10; }
+body.list #sections .stats li { grid-column: var(--col, 11); }
+body.list #sections .ai { grid-column: 12; margin: 0; font-size: 12.5px; color: var(--text-3); }
+body.list #sections .ai b { font-weight: 400; color: inherit; }
+body.list #sections .notes { display: none; }
 
-@media (max-width: 720px) {
-  html { --bar: 128px; }
-  .wrap { padding: 0 18px; }
-  .topbar .wrap { min-height: 0; }
-  .toolbar { margin-left: 0; width: 100%; }
-  /* The search gets its own full row; the rarity chips share the next one. Before,
-     the chips took the row and squeezed the box down to its icon. */
-  .search { flex: 1 1 100%; min-width: 0; }
-  .search input { width: 100%; font-size: 16px; }
-  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .chip { padding: 7px 10px; }
-  .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .tile .art img { width: 100%; max-width: 300px; }
-  /* Data tables scroll inside their box instead of squeezing to two words a line. */
-  .prose table { min-width: 560px; }
-  .hero { padding: 30px 0 8px; }
-  .count { display: none; }
+/* ---------- tiers: grades down, colors across ---------- */
+
+#tiers { display: grid; grid-template-columns: 28px repeat(var(--cols, 8), minmax(0, 1fr)); gap: 0 8px; }
+#tiers > * { padding: 6px 0; border-top: 1px solid var(--line); }
+#tiers > .h { padding: 0 0 4px; border: 0; font-size: 13px; font-weight: 500; }
+#tiers > .t { font-size: 22px; font-weight: 700; line-height: 1; }
+#tiers .color { display: none; }
+.mini { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 6px; width: 100%; margin-bottom: 4px; text-align: left; background: var(--card); border-radius: 5px; overflow: hidden; }
+.mini:hover { background: var(--selected); }
+.mini img { grid-row: 1 / 3; display: block; width: 22px; height: 100%; max-height: 36px; object-fit: cover; object-position: 50% 18%; }
+.mini b { padding-top: 2px; font-size: 12.5px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .grade { justify-content: space-between; margin: 0 5px 0 0; }
+.mini .grade b { font-size: 12px; font-weight: 700; }
+.mini .grade span { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+
+/* ---------- the whole card, from the list or the tiers ---------- */
+
+dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); padding: 16px 18px; overflow-y: auto; color: var(--text); background: var(--bg); border: 1px solid var(--line-2); border-radius: 8px; }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog > .btn { float: right; }
+dialog .tile { grid-template-columns: 190px minmax(0, 1fr); padding: 0; background: none; content-visibility: visible; }
+dialog .stats { grid-template-columns: 1fr; font-size: 14px; }
+dialog .cname { font-size: 16px; }
+dialog .ai { margin-top: 14px; font-size: 14.5px; }
+dialog .note { margin-top: 8px; font-size: 14px; }
+
+/* ---------- guides and other prose ---------- */
+
+.prose { max-width: 86ch; margin-top: 18px; line-height: 1.6; }
+.prose h2 { margin: 34px 0 10px; font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+.prose h3 { margin: 26px 0 8px; font-size: 17px; font-weight: 600; }
+.prose p, .prose ul, .prose ol { margin: 12px 0; color: var(--text-2); }
+.prose ul, .prose ol { padding-left: 24px; }
+.prose li { margin: 7px 0; }
+.prose strong, .prose b { color: var(--text); }
+.prose blockquote { margin: 14px 0; padding: 2px 16px; border-left: 3px solid var(--line-2); }
+.prose code { padding: 1px 6px; font: .9em var(--mono); background: var(--selected); border-radius: 4px; }
+.prose img { max-width: 100%; height: auto; }
+.tablescroll { width: min(1100px, calc(100vw - 72px)); margin: 0 0 18px; overflow-x: auto; }
+.prose table { border-collapse: collapse; font-size: 14px; }
+.prose th, .prose td { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.prose th { font-weight: 500; color: var(--text-3); white-space: nowrap; }
+.gradekey { max-width: 100ch; margin: 14px 0; font-size: 13.5px; line-height: 1.7; color: var(--text-3); }
+.gradekey .grade { display: inline; }
+.gradekey .grade b { font-size: 14px; }
+
+.foot { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text-3); }
+.foot p { max-width: 100ch; margin: 0 0 6px; }
+
+@media (max-width: 1000px) {
+  .page { padding: 10px 12px 40px; }
+  .pairs, .bar, .jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .pairs a { flex: none; max-width: 130px; }
+  .bar > * { flex: none; }
+  .bar input { flex: none; width: 240px; }
+  .bar input, .bar select { height: 36px; font-size: 16px; }   /* under 16px an iPhone zooms in */
+  .seg button, .tools .btn, .bar .btn { padding-block: 8px; }
+  .jump a { padding: 6px 0; }
+  .sets { grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .sets a { grid-template-columns: 42px minmax(0, 1fr); }
+  .sets small { grid-column: 2; }
+  .tablescroll { width: calc(100vw - 24px); }
+  .prose .tablescroll table { min-width: 560px; }
+  body.list #sections .listhead, body.list #sections .tile { grid-template-columns: 26px minmax(0, 1fr) 30px 48px 46px 34px; padding: 5px 0; }
+  body.list #sections .grade b { grid-column: 3; }
+  body.list #sections .grade span { grid-column: 4; }
+  body.list #sections .stats li { grid-column: 6; }
+  body.list #sections .stats .s-iwd { grid-column: 5; }
+  body.list #sections .meta, body.list #sections .ai, body.list #sections .stats :is(.s-alsa, .s-oh, .s-gd, .s-play),
+  .listhead span:nth-child(3), .listhead span:nth-child(n+7):nth-child(-n+10), .listhead span:nth-child(12) { display: none !important; }
+  #tiers { grid-template-columns: 26px minmax(0, 1fr); }
+  #tiers > .h, #tiers > div:empty { display: none; }
+  #tiers > div { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-content: start; }
+  #tiers .color { display: block; grid-column: 1 / -1; padding-bottom: 3px; font-size: 12.5px; color: var(--text-3); }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  * { transition: none !important; }
+@media (max-width: 420px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  dialog .tile { grid-template-columns: 130px minmax(0, 1fr); }
 }
 
 /* Prerelease guide: per-card expert table (image beside the three expert takes). */

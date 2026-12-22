@@ -14,7 +14,6 @@ from mtgcommander.providers import scryfall_tags
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WEB = os.path.join(REPO, "src", "mtgcommander", "web")
-SITE_CSS = os.path.join(REPO, "card-reference", "site", "site.css")
 MODULES = ("api.js", "app.js", "ui.js", "decks.js", "deck.js", "card.js", "add.js", "metrics.js")
 PAGE_FILES = ("index.html", "styles.css") + MODULES
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # a proxy in the environment must not see us
@@ -46,13 +45,14 @@ class FilesTests(unittest.TestCase):
         # index.html, the stylesheet and the eight modules: nothing missing, nothing else in the folder
         self.assertEqual(sorted(os.listdir(WEB)), sorted(PAGE_FILES))
 
-    def test_the_root_tokens_equal_alberts_so_the_palette_cannot_drift(self):
-        # card-reference/site/site.css is the source; styles.css copies its :root block and adds no tokens of its own
-        theirs, ours = root_rules(SITE_CSS), root_rules(os.path.join(WEB, "styles.css"))
-        self.assertEqual(len(theirs), 1)
-        self.assertIn("--gold", theirs[0])
-        self.assertEqual(len(ours), 1, "styles.css must hold exactly one :root rule")
-        self.assertEqual(ours[0], theirs[0])
+    def test_one_root_block_defines_every_token_the_pages_use(self):
+        rules = root_rules(os.path.join(WEB, "styles.css"))
+        self.assertEqual(len(rules), 1, "styles.css must hold exactly one :root rule")
+        self.assertIn("--gold", rules[0])
+        css = read("styles.css")
+        defined = set(re.findall(r"(--[\w-]+)\s*:", css))
+        # var(--x, fallback) may be set from a script; a plain var(--x) must be defined here
+        self.assertEqual(set(re.findall(r"var\((--[\w-]+)\)", css)) - defined, set())
 
     def test_every_file_index_html_names_exists_and_the_page_starts_the_app_as_a_module(self):
         # the stylesheet and the script are relative paths inside the folder; a data: address (the icon) is not a file

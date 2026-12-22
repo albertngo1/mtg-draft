@@ -38,16 +38,20 @@ Single-file, visual card references for a set: every draftable card as a tile in
 **Prerelease guides are published too.** `build_site.py` also renders everything in
 [`draft-guides/prerelease/`](../draft-guides/prerelease/) into `docs/prerelease/` — each set's build
 reference and its player one-pager — and links them from the landing page and from the matching set
-page's top bar. Where a one-pager ships a standalone styled `.html` alongside its Markdown, that file
+page's tabs. Where a one-pager ships a standalone styled `.html` alongside its Markdown, that file
 is copied verbatim as `<name>-standalone.html` and linked from the rendered page, so the
 phone-friendly version survives. Relative `./FOO.md` links inside those guides are rewritten to
 `FOO.html` at build time.
 
-The same references, published as a static site: a landing page listing every set (card count,
-colour split, grade source, whether it carries a format brief) and a per-set page with the full
-card grid. Each set page adds what a Markdown file can't do — a search box, rarity filters, a sticky
-colour-section jump strip, and a **grade badge** on every tile.
+The same references, published as a static site: a landing page listing every set, and a page per set
+that opens on its cards, with the format guide on a second tab (`#brief`, or any heading inside it,
+opens that tab). Each set page adds what a Markdown file can't do:
 
+- **Three ways to look at the cards.** *Cards* shows everything about each one: picture, grade, numbers,
+  AI take and every expert note. *List* puts a card on one line, and a click opens the whole card.
+  *Tiers* sorts them into grades (down) and colors (across). The choice is remembered in the browser.
+- **A strip of the ten color pairs** by win rate, read from the set's archetype table (`color_pairs`).
+- **Rarity filter, order (pick order or win rate), links to each color, and a button that hides the notes.**
 - **The grade badge** turns the GIH win rate into a letter measured against the rest of its set: A is
   1.5 standard deviations above the set's average rated card or more, B +0.5, C within ±0.5, D, and F
   at −1.5 or below, with + and − for the top and bottom third of each band. The badge carries the GIH
@@ -56,16 +60,14 @@ colour-section jump strip, and a **grade badge** on every tile.
   `src/mtgdraft/scale.py`, which the draft tool's GRADE column uses too.
 - **The search** takes several card names separated by commas — type a pack's names and only those
   tiles stay. Each term matches card names first; a term that names no card searches the stats and
-  every note instead. While a search or rarity filter is on, the set header and format brief step
-  aside so the matches sit right under the bar, and clearing it returns you to where you were. Any
+  every note instead. While a search or rarity filter is on, the color pairs step aside so the
+  matches sit right under the bar, and clearing it returns you to where you were. Any
   letter key starts a search, `/` focuses the box, `Esc` clears it.
 
-**The page layout deliberately mirrors the Markdown**: the same three-across grid of the `<td
-width="33%">` cells, the same reading order down each tile (image, name, colour · rarity, the two
-middot-separated stat lines, the AI take, then the expert notes), all left-aligned. Nothing is
-collapsed — the format brief and every card's expert notes render open, because a reference you
-have to click through is one you don't read mid-draft. Tiles drop to two columns under 1080px and
-one on a phone.
+**Small cards, nothing hidden.** The cards are laid out as many across as fit (five on a laptop, one on a
+phone), with the picture beside the numbers, so a set takes less than half the scrolling of one big
+picture per card. Notes are open by default, because a reference you have to click through is one you
+don't read mid-draft. Without JavaScript the page still shows all of it: the cards, then the guide.
 
 **`build_site.py` reads the `<SET>-card-reference.md` files off disk at build time** and rebuilds
 the whole site, so a new set appears (and an edited one updates) with no code change:

@@ -1,5 +1,5 @@
-/* The deck pages. The :root block below is copied unchanged from card-reference/site/site.css (Albert's card-reference
-   site), and tests/commander/test_web.py fails if the two differ, so his palette cannot drift. Everything after it uses
+/* The deck pages. The :root block below is their whole palette
+   (first taken from the card-reference site, which has had its own look since 2026-12-22); everything after it uses
    those tokens. No external fonts, no CDN: the system fonts of his site.
 
    Phone first: the base rules are for a 390 px wide screen, one column, touch targets of at least 44 px. The block at

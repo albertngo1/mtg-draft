@@ -1628,7 +1628,7 @@ server's answer, and the mana symbols, whose folder `ui.js` names (the one addre
 | file | job |
 |---|---|
 | `index.html` | the shell: the stylesheet, the script, a `<main>`, and the layers for sheets and messages |
-| `styles.css` | Albert's color palette (the `:root` block, copied from `card-reference/site/site.css` and kept equal by a test) and the components. Phone first: one column, the numbers pinned above the tabs, touch targets of at least 44 px. From 1024 px wide the card grid has the metrics beside it |
+| `styles.css` | The color palette (one `:root` block, first taken from the card reference site; a test checks every token the pages use is in it) and the components. Phone first: one column, the numbers pinned above the tabs, touch targets of at least 44 px. From 1024 px wide the card grid has the metrics beside it |
 | `api.js` | the one `call(method, path, body)`, with a 10 second limit and one error type whose `kind` is `unreachable`, `timeout`, `conflict`, `invalid`, `not_found` or `server`. A 202 (the deck is still being prepared) is an answer, not an error; `callReady` asks again every second until it gets the deck |
 | `app.js` | the address (hash) router, the state, the queue that saves one change at a time for each deck, and the redraw from the state |
 | `ui.js` | the pieces every screen shares, one copy each: card tile, chip, stat, toast, banner, sheet, button and mana symbol (and the few helpers they need) |
