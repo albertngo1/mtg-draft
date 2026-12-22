@@ -3,7 +3,7 @@ from .config import DRAFTS, REPLAY, ROOT, STREAM
 from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .grades import load_grades_any, load_guide_notes
 from .analysis import (COLOR_NAMES, PREMIUM_GIH, _REMOVAL_RX, _archetype_lean, _card_tags,
-                       _changeling, _color_phrase, _deck_needs, _inflation, _kind,
+                       _castable_in, _changeling, _color_phrase, _deck_needs, _inflation, _kind,
                        _open_color_signal, _premiums_seen_by_color, _tribal_payoff, _tribes,
                        _tribes_readable, tribal_read, tribal_readable)
 from .logread import (_PREM_NOTIFY_RX, _PREM_PICK_RX, infer_colors, premier_events, settle_set)
@@ -206,14 +206,11 @@ def analyze_pool(pool, picks, colors):
     curve = Counter(int(c["cmc"]) for c in nonland if isinstance(c["cmc"], int))
     removal = sum(1 for c in pool
                   if _REMOVAL_RX.search((scry.get(c["id"], {}).get("text", "") or "")))
-    on = set((colors or "").upper())
     signals = []                                    # premium on-color cards still seen late (pick >= 6)
     for p in picks:
         if p["pick"] >= 6:
             for c in p["offered"]:
-                col = c["color"]
-                oncol = col == "C" or (on and all(x in on for x in col if x in "WUBRG"))
-                if c.get("gih") and c["gih"] >= PREMIUM_GIH and oncol:
+                if c.get("gih") and c["gih"] >= PREMIUM_GIH and _castable_in(c, colors):
                     signals.append({"pack": p["pack"], "pick": p["pick"],
                                     "name": c["name"], "gih": round(c["gih"], 3)})
     five_plus = sum(n for mv, n in curve.items() if mv >= 5)

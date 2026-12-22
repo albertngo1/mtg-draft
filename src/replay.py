@@ -16,7 +16,7 @@ SRC = os.path.join(HERE, "src")
 DATA = os.path.join(HERE, "data")
 sys.path.insert(0, SRC)
 from mtgdraft.grades import load_grades_any
-from mtgdraft.analysis import COLOR_NAMES
+from mtgdraft.analysis import COLOR_NAMES, _castable_in
 
 def _ai_default():
     """AI takes default ON: MTG_REPLAY_AI overrides (1/0), else on when an auth token is present."""
@@ -57,11 +57,7 @@ def oncolor(c, colors=None):
     """On-color relative to `colors` — by default the deck's FINAL colors, but the replay passes the
     colors committed AT THAT POINT (from the running data store) so each pick is audited against the
     deck as it actually stood, not in hindsight. Empty colors (nothing committed yet) = all open."""
-    colors = COLORS if colors is None else colors
-    col = c.get("color") or "C"
-    if col in ("C", "") or not colors:                           # colorless / nothing committed = open
-        return True
-    return all(ch in colors for ch in col if ch in "WUBRG")
+    return _castable_in(c, COLORS if colors is None else colors)
 
 def g(c):                                                        # GIH as a %, or None
     return c["gih"] if c.get("gih") else None

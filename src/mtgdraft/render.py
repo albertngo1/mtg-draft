@@ -1,6 +1,7 @@
 import sys, os, json, re, time
 from .config import DRAFTS, HERE
 from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
+from .analysis import _castable_in
 from .grades import load_grades_any
 from .logread import _read_mode, infer_colors, pull_pack, settle_set
 
@@ -176,7 +177,7 @@ def print_pool(ids, cfg, noun="picks"):
             cat = "Spells"
         else:
             cat = "Other"
-        oncol = (color == "C") or (on and all(c in on for c in color if c in "WUBRG"))
+        oncol = _castable_in({"mana": meta.get("mana"), "color": color}, cfg["colors"])
         label = f"{name}{(' x'+str(n)) if n > 1 else ''} ({color}{cmc})"
         if on and not oncol and cat != "Lands":
             off.append((cmc, label))
@@ -251,7 +252,7 @@ def print_table(ids, cfg, show_text=True):
             gih = iwd = alsa = None
             n = 0
         col = color if color else "C"
-        oncol = (col == "C") or (on and all(c in on for c in col if c in "WUBRG"))
+        oncol = _castable_in({"mana": meta.get("mana"), "color": col}, cfg["colors"])
         nm = name.lower()
         rows.append({"gih": gih or 0, "oncol": oncol, "name": name, "color": col,
                      "rarity": rarity, "cmc": meta.get("cmc", "?"), "mana": meta.get("mana", ""),

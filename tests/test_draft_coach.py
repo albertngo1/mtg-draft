@@ -309,6 +309,37 @@ class PickTwo(CoachTest):
         self.assertIn("P1P1  Card 106394 (G 54.0%) + Card 106330 (W 50.0%)", out.getvalue())
 
 
+class HybridMana(CoachTest):
+    """Finding 8: a hybrid card you can cast was marked off-color."""
+
+    def setUp(self):
+        super().setUp()
+        path = self.cache / "scryfall_arena.json"
+        scry = json.loads(path.read_text())
+        for cid, mana in (("106306", "{1}{R/W}"), ("106411", "{2}{B/G}"), ("106285", "{R}{W}"), ("106394", "{2/B}")):
+            scry[cid]["mana"] = mana
+        path.write_text(json.dumps(scry))
+        for f in self.cache.glob("17lands_FRA_*"):
+            rows = json.loads(f.read_text())
+            for c in rows:
+                c["color"] = {106306: "WR", 106411: "BG", 106285: "WR", 106394: "B"}.get(c["mtga_id"], c["color"])
+            f.write_text(json.dumps(rows))
+
+    def test_the_table_marks_only_what_you_cannot_cast(self):
+        out = self.coach("rank", "--set", "FRA", "--colors", "WG", "--brief", "106306", "106411", "106285", "106394")
+        off = {ln.split()[1] for ln in out.splitlines() if "(off)" in ln}
+        self.assertEqual(off, {"106285"}, out)           # only the card that needs red AND white
+
+    def test_the_pool_does_not_call_it_uncastable(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            render.print_pool(["106306", "106411", "106285"], self.cfg(set="FRA", colors="WG"))
+        castable, off = out.getvalue().split("Off-color / uncastable")
+        self.assertIn("Card 106306", castable)
+        self.assertIn("Card 106411", castable)
+        self.assertIn("Card 106285", off)
+
+
 class QuickHistory(CoachTest):
     def test_a_quick_draft_is_rebuilt_with_its_picks(self):
         state, n, _path = self.refresh(QUICK)
