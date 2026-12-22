@@ -53,7 +53,7 @@ colour-section jump strip, and a **grade badge** on every tile.
   at −1.5 or below, with + and − for the top and bottom third of each band. The badge carries the GIH
   number beside the letter, so the stat line no longer repeats it. It exists because a raw win rate
   needs per-set calibration (TRK's average card wins 55.1%) that a reader shouldn't have to do mid-pick.
-  `grade_scale` / `grade_for` in `build_site.py`.
+  `src/mtgdraft/scale.py`, which the draft tool's GRADE column uses too.
 - **The search** takes several card names separated by commas — type a pack's names and only those
   tiles stay. Each term matches card names first; a term that names no card searches the stats and
   every note instead. While a search or rarity filter is on, the set header and format brief step
