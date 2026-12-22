@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import tempfile
 import unittest
 
@@ -128,6 +129,17 @@ class ReviewCreditTests(unittest.TestCase):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
         for _tag, _folder, site in build_site.REVIEW_SITES:
             self.assertIn("[%s](" % site, readme)
+
+
+class SectionLinkTests(unittest.TestCase):
+    def test_the_section_links_sit_under_the_whole_top_bar(self):
+        # A fixed offset hid them behind the bar wherever it wraps (128px tall on a phone, not 96).
+        css = (REPO / "card-reference" / "site" / "site.css").read_text(encoding="utf-8")
+        js = (REPO / "card-reference" / "site" / "site.js").read_text(encoding="utf-8")
+        rules = re.findall(r"\.jump\s*\{([^}]*)\}", css)
+        self.assertIn("top: var(--bar)", rules[0])
+        self.assertFalse([r for r in rules[1:] if re.search(r"\btop:", r)])
+        self.assertIn("setProperty('--bar', bar.offsetHeight + 'px')", js)
 
 
 class DeployTests(unittest.TestCase):

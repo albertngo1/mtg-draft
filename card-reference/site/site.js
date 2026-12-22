@@ -4,6 +4,17 @@
 (function () {
   'use strict';
 
+  /* ---- keep the section links right under the top bar, however many rows it takes ---- */
+  var bar = document.querySelector('.topbar');
+  function fitBar() {
+    document.documentElement.style.setProperty('--bar', bar.offsetHeight + 'px');
+  }
+  if (bar) {
+    fitBar();
+    if (window.ResizeObserver) new ResizeObserver(fitBar).observe(bar);
+    else window.addEventListener('resize', fitBar);
+  }
+
   /* ---- card filtering (set pages only) ---- */
   var input = document.getElementById('q');
   if (!input) return;

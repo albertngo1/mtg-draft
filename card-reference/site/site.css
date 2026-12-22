@@ -38,7 +38,9 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; scroll-padding-top: 120px; }
+/* --bar is the top bar's real height, kept up to date by site.js: it wraps to two or three rows on
+   narrow screens. The value here is for one row, the phone one below for its usual three. */
+html { --bar: 55px; scroll-behavior: smooth; scroll-padding-top: calc(var(--bar) + 65px); }
 
 body {
   margin: 0;
@@ -115,7 +117,7 @@ a:hover { text-decoration: underline; }
 
 /* section jump strip */
 .jump {
-  position: sticky; top: 54px; z-index: 40;
+  position: sticky; top: var(--bar); z-index: 40;
   background: rgba(10, 12, 16, .82);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line-soft);
@@ -358,7 +360,7 @@ body.filtering .cardsection > h2 { margin-top: 18px; }
 .foot p { margin: 0 0 6px; }
 
 @media (max-width: 720px) {
-  html { scroll-padding-top: 150px; }
+  html { --bar: 128px; }
   .wrap { padding: 0 18px; }
   .topbar .wrap { min-height: 0; }
   .toolbar { margin-left: 0; width: 100%; }
@@ -368,8 +370,6 @@ body.filtering .cardsection > h2 { margin-top: 18px; }
   .search input { width: 100%; font-size: 16px; }
   .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .chip { padding: 7px 10px; }
-  .jump { top: 96px; }
-  .cardsection > h2 { scroll-margin-top: 160px; }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .tile .art img { width: 100%; max-width: 300px; }
   /* Data tables scroll inside their box instead of squeezing to two words a line. */
