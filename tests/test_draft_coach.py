@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -427,6 +428,199 @@ class Grades(CoachTest):
     def test_premier_never_asks_twice(self):
         sources.ratings("FRA", "PremierDraft", 120)
         self.assertEqual(self.net, [])
+
+
+class DeadConnections(CoachTest):
+    """Finding 11: with a hanging network and day-old saved data, one `pull` took two minutes."""
+
+    def setUp(self):
+        super().setUp()
+        self.log.write_text(PREMIER)
+        self.waits = []                                  # (site, seconds we were ready to wait)
+        self.answer = TimeoutError("timed out")
+        self.swap(sources, _get=self.site, _TOLD=set())
+        quiet = contextlib.redirect_stdout(io.StringIO()); quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+
+    def site(self, url, timeout=30):
+        self.waits.append((re.search(r"(17lands|scryfall)\.com", url).group(1), timeout))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer(url)
+
+    def http(self, code):
+        e = urllib.error.HTTPError("u", code, "no", {}, io.BytesIO()); self.addCleanup(e.close)
+        return e
+
+    def age(self, days=2):
+        for f in self.cache.glob("17lands_*"):
+            os.utime(f, (time.time() - days * 86400,) * 2)
+
+    def unknown_cards(self, *ids):
+        path = self.cache / "scryfall_arena.json"
+        scry = json.loads(path.read_text())
+        for i in ids:
+            scry.pop(i, None)
+        path.write_text(json.dumps(scry))
+
+    def test_a_pick_waits_seconds_not_minutes(self):
+        self.age(); self.unknown_cards(*LAST_PREMIER_PACK[:4])
+        out = self.coach("pull", "--brief")
+        self.assertLessEqual(sum(s for _site, s in self.waits), 10, self.waits)
+        self.assertEqual(sorted(site for site, _s in self.waits), ["17lands", "scryfall"])
+        self.assertEqual(out.count("Using the FRA PremierDraft win rates saved on 20"), 1, out)
+        self.assertRegex(out, r"Card 106411 .*\d%")       # and the table still has its numbers
+
+    def test_the_next_pick_does_not_wait_again(self):
+        self.age(); self.unknown_cards(*LAST_PREMIER_PACK[:4])
+        self.coach("pull", "--brief")
+        self.waits.clear(); sources._TOLD.clear()          # a new process
+        self.assertIn("17Lands isn't answering", self.coach("pull", "--brief"))
+        self.assertEqual(self.waits, [])
+
+    def test_it_asks_again_ten_minutes_later_and_recovers(self):
+        self.age()
+        sources.ratings("FRA", "PremierDraft", 120)
+        for f in self.cache.glob("*.down"):
+            os.utime(f, (time.time() - 601,) * 2)
+        self.waits.clear()
+        rows = json.loads((self.cache / "17lands_FRA_PremierDraft_120d.json").read_text())
+        self.answer = lambda url: json.dumps({"data": rows[:3]}).encode()
+        data, _fmt = sources.ratings("FRA", "PremierDraft", 120)
+        self.assertEqual((len(data), len(self.waits)), (3, 1))
+        self.assertEqual(list(self.cache.glob("*.down")), [])
+
+    def test_refresh_always_asks(self):
+        self.age()
+        sources.ratings("FRA", "PremierDraft", 120)
+        self.waits.clear()
+        sources.ratings("FRA", "PremierDraft", 120, refresh=True)
+        self.assertEqual(self.waits, [("17lands", 30)])
+
+    def test_an_answer_of_no_is_not_an_outage(self):
+        self.age()
+        self.answer = self.http(404)
+        sources.ratings("FRA", "PremierDraft", 120)
+        self.assertEqual(list(self.cache.glob("*.down")), [])
+        self.answer = self.http(503)
+        sources.ratings("FRA", "PremierDraft", 120)
+        self.assertEqual([f.name for f in self.cache.glob("*.down")], ["17lands.down"])
+
+    def test_a_card_scryfall_does_not_have_is_asked_for_once_a_day(self):
+        self.unknown_cards("106531")
+        self.answer = self.http(404)
+        sources.resolve_ids(["106531"])
+        got = sources.resolve_ids(["106531"])
+        self.assertEqual((len(self.waits), got["106531"]["name"]), (1, "<106531?>"))
+        path = self.cache / "scryfall_arena.json"
+        scry = json.loads(path.read_text()); scry["106531"]["_tried"] -= 86401
+        path.write_text(json.dumps(scry))
+        sources.resolve_ids(["106531"])
+        self.assertEqual(len(self.waits), 2)
+
+    def test_an_outage_is_not_saved_as_a_missing_card(self):
+        self.unknown_cards("106531", "106535")
+        sources.resolve_ids(["106531", "106535"], {"106531": "Some Card"})
+        self.assertEqual(self.waits, [("scryfall", 5)])
+        self.assertFalse("106531" in sources.load_scry())
+
+    def test_nothing_saved_and_no_answer_is_a_plain_sentence(self):
+        self.forget("FRA")
+        with self.assertRaises(SystemExit) as e:
+            self.coach("rank", "--set", "FRA", "106306")
+        self.assertIn("no FRA PremierDraft win rates are saved", str(e.exception))
+
+    def test_warm_does_not_say_done_when_it_failed(self):
+        for case in ("nothing saved", "saved numbers only"):
+            with self.subTest(case), self.assertRaises(SystemExit) as e:
+                self.forget("FRA") if case == "nothing saved" else self.know("FRA", PREMIER)
+                self.coach("warm", "--set", "FRA")
+            self.assertIn("FRA is not ready. Missing: ", str(e.exception))
+            self.assertIn("card texts (Scryfall didn't answer)", str(e.exception))
+
+    def test_warm_says_done_when_it_worked(self):
+        self.answer = lambda url: json.dumps({"data": [{"name": "Card", "arena_id": 1}], "has_more": False}).encode()
+        self.assertIn("Done", self.coach("warm", "--set", "FRA"))
+
+    def test_an_unreachable_laptop_is_a_plain_sentence(self):
+        cfg = self.cfg(ssh="me@laptop", ssh_key="key", force_local=False)
+        E = logread.subprocess
+        for error, says in ((E.CalledProcessError(255, ["ssh"], stderr="ssh: connect to host laptop port 22: Operation timed out\n"),
+                             "Operation timed out"),
+                            (E.TimeoutExpired(["ssh"], 20), "no answer"),
+                            (FileNotFoundError("No such file: 'ssh'"), "No such file")):
+            def ssh(cmd, _error=error, **kw):
+                self.assertLessEqual(kw["timeout"], 30)
+                raise _error
+            with mock.patch.object(logread.subprocess, "check_output", ssh), self.assertRaises(SystemExit) as e:
+                logread.pull_pack(cfg)
+            self.assertIn("Couldn't read Arena's log on me@laptop", str(e.exception))
+            self.assertIn(says, str(e.exception))
+            self.assertIn("awake and online", str(e.exception))
+
+    def test_watch_keeps_trying_and_says_it_once(self):
+        tries = iter([logread.LogUnreachable("Couldn't read Arena's log")] * 3 + [KeyboardInterrupt()])
+
+        def pull(cfg):
+            raise next(tries)
+        self.swap(render, pull_pack=pull)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(KeyboardInterrupt):
+            render.watch(self.cfg())
+        self.assertEqual(out.getvalue().count("Couldn't read Arena's log"), 1)
+
+
+class IdlePolling(CoachTest):
+    """Finding 12: the service opened a new SSH connection to the laptop every 1.4 s, day and night."""
+
+    def test_quiet_laptop_is_asked_less_often(self):
+        self.assertEqual(capture._poll_delay(0, 1.0), 1.0)
+        self.assertEqual(capture._poll_delay(599, 1.0), 1.0)
+        self.assertEqual(capture._poll_delay(600, 1.0), 15.0)
+        # the health check restarts a follower whose log is older than this
+        self.assertLess(60 + capture.QUIET_POLL + 15 + 8, capture.HEALTH_IDLE_SECS)
+
+    def follow(self, sizes):
+        """Run the follower over a remote log whose size is `sizes`, one per look; the waits after each."""
+        now, waits, looks = [1_000_000.0], [], iter(sizes)
+
+        def ssh(cmd, **kw):
+            if cmd[-1].startswith("wc"):
+                size = next(looks, None)
+                if size is None:
+                    raise KeyboardInterrupt
+                if size < 0:
+                    raise OSError("unreachable")
+                return str(size)
+            return b"x" * 10
+
+        def sleep(s):
+            waits.append(s); now[0] += s
+        clock = mock.Mock(time=lambda: now[0], sleep=sleep)
+        out = self.tmp / "copy.log"
+        with mock.patch.object(capture, "time", clock), \
+                mock.patch.object(capture.subprocess, "check_output", ssh), self.assertRaises(KeyboardInterrupt):
+            capture._follow_remote({"ssh": "me@laptop", "ssh_key": "k", "log": "~/Player.log",
+                                    "out": str(out), "cap": 0})
+        return waits, out.read_bytes() if out.exists() else b""
+
+    def test_new_lines_bring_back_the_fast_pace(self):
+        waits, copied = self.follow([10] * 640 + [20, 20])
+        self.assertEqual(waits[0], 1.0)
+        self.assertEqual(waits[638], 15.0)
+        self.assertEqual(waits[-2:], [1.0, 1.0])
+        self.assertEqual(len(copied), 20)
+
+    def test_a_sleeping_laptop_is_asked_less_often_too(self):
+        waits, _copied = self.follow([-1] * 400)
+        self.assertEqual((waits[0], waits[-1]), (2, 15.0))
+
+    def test_a_failed_draft_update_is_logged(self):
+        (self.tmp / "cfg.json").write_text(json.dumps({"out": str(self.stream), "log": str(self.log)}))
+        self.swap(capture, refresh_current=mock.Mock(side_effect=ValueError("odd line")),
+                  _follow_local=lambda c, on_data: on_data(b"Draft.Notify"))
+        capture.tail_follow(str(self.tmp / "cfg.json"))
+        self.assertIn("draft update FAILED: ValueError: odd line", (self.tmp / "debug.log").read_text())
 
 
 class QuickHistory(CoachTest):

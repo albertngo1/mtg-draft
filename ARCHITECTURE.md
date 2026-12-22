@@ -266,7 +266,14 @@ Paths resolve relative to the repo root regardless of where you invoke from, so
 4. Sorts by GIH WR, prints the table + the card-text section.
 
 After `warm`, a `pull`/`rank` for that set makes **zero** network round-trips until the 24h
-17Lands cache expires.
+17Lands cache expires. `warm` ends with an error, not "Done", when part of the set is missing.
+
+**When a site doesn't answer.** A saved 17Lands list, however old, covers for 17Lands: `pull` waits 5
+seconds, then uses it and names its date. The site is then left alone for ten minutes
+(`data/cache/17lands.down`, `scryfall.down`), so the next picks don't wait at all; `--refresh` asks
+anyway. If Scryfall doesn't answer, the rest of the pack is shown without card texts. A card Scryfall
+doesn't have is asked for again after a day. With nothing saved, or when the computer running Arena
+can't be reached over SSH, the command stops with one sentence saying so; `watch` keeps trying.
 
 **GRADE** compares a card's GIH WR with the average rated card of the same set and format: A is 1.5
 standard deviations above or more, B 0.5 above, C average, D 0.5 below, F 1.5 below, and +/− the top
@@ -310,7 +317,9 @@ rolling buffer).
 
 `data/logs/` is gitignored. The capture follows whichever log the tool is configured to read —
 local by default, or a remote log when `--ssh` is set (in which case the stream is still
-written locally on the machine running the tool).
+written locally on the machine running the tool). A remote log is checked every second or so while
+Arena writes to it, and every 15 seconds after ten quiet minutes, because each check is a new SSH
+connection.
 
 ### Keeping capture always-on (run it as a service)
 

@@ -59,6 +59,8 @@ def _last_stream_line(needles, max_age=STREAM_FRESH_SECS):
     except Exception:
         return None
 
+class LogUnreachable(SystemExit):
+    """The computer running Arena didn't answer over SSH."""
 def _read_mode(cfg):
     """'ssh' only when a remote target is configured and local read isn't forced; else 'local'."""
     return "ssh" if (cfg.get("ssh") and not cfg.get("force_local")) else "local"
@@ -88,7 +90,16 @@ def _last_log_line(cfg, needles):
     remote = f'tail -8000 "{logpath}" | grep -E "{"|".join(needles)}" | tail -1'
     cmd = ["ssh", "-i", cfg["ssh_key"], "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
            cfg["ssh"], remote]
-    return subprocess.check_output(cmd, text=True)
+    try:
+        return subprocess.check_output(cmd, text=True, stderr=subprocess.PIPE, timeout=20)
+    except subprocess.TimeoutExpired:
+        why = "no answer"
+    except subprocess.CalledProcessError as e:
+        why = ((e.stderr or "").strip() or f"ssh stopped with code {e.returncode}").splitlines()[-1]
+    except OSError as e:
+        why = str(e)
+    raise LogUnreachable(f"Couldn't read Arena's log on {cfg['ssh']}: {why}\n"
+                         "Check that the computer is awake and online, then try again.")
 def _last_line(cfg, *needles):
     """Newest log line with any of `needles`. Over SSH, the daemon's fresh local stream is used when
     there is one (no round-trip), else a live read."""

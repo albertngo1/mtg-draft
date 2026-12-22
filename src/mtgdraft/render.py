@@ -1,10 +1,10 @@
 import sys, os, json, re, time
 from .config import DRAFTS, HERE
-from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
+from .sources import UNKNOWN_SET, NoRatings, load_scry, ratings, resolve_ids, stale_ids
 from .analysis import _castable_in
 from .grades import load_grades_any
 from .scale import grade_letter, grade_scale
-from .logread import _read_mode, infer_colors, pull_pack, settle_set
+from .logread import LogUnreachable, _read_mode, infer_colors, pull_pack, settle_set
 
 def print_pool_line(picked):
     """POOL line listing every card taken so far, with `xN` for duplicates. Built from the LIVE
@@ -122,10 +122,16 @@ def watch(cfg):
     print(f"\n  Watching {where} for new packs — {cfg['set']} {cfg['fmt']}"
           + (f", colors {cfg['colors']}" if cfg["colors"] else "")
           + f". Poll {cfg['poll']}s. Ctrl-C to stop.\n")
-    last = None
+    last = trouble = None
     while True:
         try:
             ids, pk, pi, picked, event = pull_pack(cfg)   # handles both Quick (DraftPack) and Premier
+        except LogUnreachable as e:                       # say so once, then keep trying
+            if trouble != str(e):
+                trouble = str(e)
+                print(f"  {trouble}\n  Still trying.")
+            time.sleep(cfg["poll"])
+            continue
         except SystemExit:                                # no pack yet / draft not open — keep polling
             time.sleep(cfg["poll"])
             continue
@@ -133,6 +139,7 @@ def watch(cfg):
             print(f"  (log read failed: {e} — retrying)")
             time.sleep(cfg["poll"])
             continue
+        trouble = None
         key = (pk, pi, tuple(ids))
         if key != last:
             last = key
@@ -143,7 +150,11 @@ def watch(cfg):
             auto = "" if cfg["colors_explicit"] else f"   (colors auto: {cfg['colors'] or '—'})"
             print("\n" + "=" * 74 + f"\n  >> {label}{auto}")
             print_deck_state()                        # lead with the deck-state dashboard (if store present)
-            print_table(ids, cfg, show_text=not cfg["brief"])
+            try:
+                print_table(ids, cfg, show_text=not cfg["brief"])
+            except NoRatings as e:                    # show this pack again once there are numbers
+                print(f"  {e}. Still trying.")
+                last = None
         time.sleep(cfg["poll"])
 def print_pool(ids, cfg, noun="picks"):
     data, _ = ratings(cfg["set"], cfg["fmt"], cfg["days"], cfg["refresh"])

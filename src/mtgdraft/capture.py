@@ -115,6 +115,11 @@ def _follow_local(c, on_data=None):
             _dbg(f"idle: no new bytes for ~{int(time.time() - last_data)}s (offset={pos})")
             last_beat = time.time()
         time.sleep(0.5)
+QUIET_SECS, QUIET_POLL = 600, 15.0
+def _poll_delay(quiet, poll):
+    """Seconds to the next look at the remote log. Each look is a new SSH connection, so after ten
+    quiet minutes (Arena closed, laptop asleep) look every 15 s; the first new line resets it."""
+    return max(poll, QUIET_POLL) if quiet >= QUIET_SECS else poll
 def _follow_remote(c, on_data=None, poll=1.0):
     """Mirror a remote Player.log by POLLING with byte-offset tracking. We do NOT use `ssh tail -F`:
     MTGA rewrites/truncates its own Player.log, which `tail -F` over SSH doesn't track reliably (it
@@ -138,7 +143,7 @@ def _follow_remote(c, on_data=None, poll=1.0):
                 base + [f'wc -c < "{logpath}"'], text=True, timeout=15).strip() or "0"))
         except Exception as e:
             _dbg(f"size probe FAILED: {type(e).__name__}: {e}")
-            time.sleep(2); continue                 # host unreachable / transient — retry
+            time.sleep(_poll_delay(time.time() - last_data, 2)); continue                 # host unreachable / transient — retry
         if size < offset:                           # truncated or rotated -> start over
             _dbg(f"TRUNCATION: remote size {size} < offset {offset} — reset to 0")
             offset = 0
@@ -148,7 +153,7 @@ def _follow_remote(c, on_data=None, poll=1.0):
                     base + [f'tail -c +{offset + 1} "{logpath}"'], timeout=30)
             except Exception as e:
                 _dbg(f"fetch FAILED at offset {offset}: {type(e).__name__}: {e}")
-                time.sleep(2); continue
+                time.sleep(_poll_delay(time.time() - last_data, 2)); continue
             if data:
                 with open(c["out"], "ab") as out:
                     out.write(data)
@@ -166,7 +171,7 @@ def _follow_remote(c, on_data=None, poll=1.0):
             _dbg(f"idle: no new bytes for ~{int(time.time() - last_data)}s "   # drifts with ssh
                  f"(remote_size={size} offset={offset})")                      # round-trip time
             last_beat = time.time()
-        time.sleep(poll)
+        time.sleep(_poll_delay(time.time() - last_data, poll))
 def tail_follow(cfgpath):
     """Internal worker (hidden `_tail` command). Reads its source/cap config from CFGFILE and
     follows the log forever, mirroring everything into the stream with a front-truncating cap.
@@ -195,8 +200,8 @@ def tail_follow(cfgpath):
             return
         try:
             refresh_current(enrich_cfg)
-        except Exception:
-            pass                                # capture must survive any enrich failure
+        except Exception as e:                  # capture must survive any enrich failure
+            _dbg(f"draft update FAILED: {type(e).__name__}: {e}")
 
     if c.get("ssh"):
         _follow_remote(c, on_data)

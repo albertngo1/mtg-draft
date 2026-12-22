@@ -107,7 +107,8 @@ the current pack.
 rewrites/truncates it; an `ssh tail -F` follows unreliably (it can stay alive but stop delivering
 bytes — a silent wedge). The remote follower instead **polls**: each tick it reads the remote size
 (`wc -c`) and fetches only the bytes past its offset (`tail -c +N`); a smaller size means truncation,
-so it resets the offset and re-reads. This keeps the capture **self-sufficient — `current.json` stays
+so it resets the offset and re-reads. After ten quiet minutes it looks every 15 s instead of every
+second, so the first pack of a session can take that long to reach the stream. This keeps the capture **self-sufficient — `current.json` stays
 fresh with no dependence on the `pull`/AI path** (verify with a standalone `watch`). Diagnostics (byte-arrival cadence,
 truncation resets, ssh errors, idle gaps) log always-on to **`data/logs/capture-debug.log`** (capped).
 A command-path health check still recycles a follower whose stream has gone stale.
@@ -226,8 +227,9 @@ draft-archetype tiers.
 already provides — so Scryfall is only needed for cost/oracle-text. `warm` pulls the whole set from
 Scryfall's `e:<set>` search in one paginated walk; after that, `pull`/`rank` for that set make
 **zero** live queries until the 17Lands dataset's 24h cache expires. Caches live in `data/cache/`
-(gitignored): `17lands_<SET>_<FMT>.json` (24h TTL) and `scryfall_arena.json` (persistent).
-`--refresh` forces a 17Lands re-pull.
+(gitignored): `17lands_<SET>_<FMT>_<days>d.json` (24h TTL) and `scryfall_arena.json` (persistent).
+`--refresh` forces a 17Lands re-pull. When 17Lands doesn't answer, the saved list is used and the
+output says from which day; tell the player if that is more than a few days old.
 
 Each Scryfall entry stores `cmc`/`mana`/`pt`/`color`/`rarity`/`text` **plus** the parsed
 `type_line` and its split `types` (supertypes+card types, e.g. `["Legendary","Creature"]`) and

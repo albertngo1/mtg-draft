@@ -1,4 +1,4 @@
-import os, re, glob, json, time, datetime, urllib.request, urllib.parse
+import os, re, glob, json, time, datetime, urllib.error, urllib.request, urllib.parse
 from .config import CACHE, SCRY_CACHE, UA
 from .scale import grade_scale, z_score
 
@@ -23,10 +23,39 @@ def stale_ids(scry, ids):
     """Subset of `ids` that need a (re)fetch: absent from cache or holding a stale entry."""
     return [c for c in ids if not is_fresh(scry.get(c))]
 
-def _get(url):
+class NoRatings(RuntimeError):
+    """17Lands can't be reached and nothing is saved for this set and format."""
+
+QUICK = 5              # seconds to wait for a site when the draft can go on without its answer
+DOWN_SECS = 600        # a site that didn't answer is left alone this long
+MISSING_SECS = 86400   # a card Scryfall doesn't have is asked for again after this long
+
+def _get(url, timeout=30):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+def _down_file(site):
+    return os.path.join(CACHE, f"{site}.down")
+def _is_down(site):
+    """Did `site` fail to answer in the last few minutes? Kept in a file so it holds across commands:
+    each `pull` is a new process, and would otherwise wait out the same dead connection every pick."""
+    try:
+        return time.time() - os.path.getmtime(_down_file(site)) < DOWN_SECS
+    except OSError:
+        return False
+def _ask(site, url, timeout=30):
+    """_get, remembering whether the site answers at all. "No such card" is an answer; a timeout, a
+    dropped connection, a server error or "too many requests" is not."""
+    try:
+        body = _get(url, timeout)
+    except Exception as e:
+        if not isinstance(e, urllib.error.HTTPError) or e.code >= 500 or e.code == 429:
+            with open(_down_file(site), "w"):
+                pass
+        raise
+    if os.path.exists(_down_file(site)):
+        os.remove(_down_file(site))
+    return body
 def load_scry():
     try:
         with open(SCRY_CACHE) as f:
@@ -112,14 +141,14 @@ def _scry_rec(d):
 def _front_name(name):
     """Front-face name, the form 17Lands uses ('A // B' -> 'A'). Match key for the name fallback."""
     return (name or "").split("//")[0].strip()
-def _fetch_by_name(name, set_code=None):
+def _fetch_by_name(name, set_code=None, timeout=30):
     """Scryfall exact-name lookup, optionally pinned to a set. The fallback path for cards whose
     arena_id Scryfall has not assigned yet (every card of a set, for ~the first weeks after its
     Arena release) — see resolve_ids/set_fetch."""
     url = f"https://api.scryfall.com/cards/named?exact={urllib.parse.quote(name)}"
     if set_code:
         url += f"&set={set_code.lower()}"
-    return _scry_rec(json.loads(_get(url)))
+    return _scry_rec(json.loads(_ask("scryfall", url, timeout)))
 def resolve_ids(ids, names=None, set_code=None):
     """Return {id: {name, cmc, color, type}} resolving misses via Scryfall (cached, 1-by-1).
 
@@ -127,28 +156,39 @@ def resolve_ids(ids, names=None, set_code=None):
     after a set hits Arena — so for a brand-new set EVERY id 404s here and the whole set comes
     back as failed placeholders (cmc 0, no mana cost, no oracle text). `names` ({id: 17Lands card
     name}) enables the fallback: on a 404, look the card up by exact name instead, then cache the
-    result under the Arena id so the rest of the pipeline (which joins on id) is unchanged."""
+    result under the Arena id so the rest of the pipeline (which joins on id) is unchanged.
+
+    A card Scryfall doesn't have is remembered for a day. When Scryfall doesn't answer, the rest of
+    the cards are skipped and nothing is saved, so they are looked up again later."""
     names = {str(k): v for k, v in (names or {}).items()}
     cache = load_scry()
     out, fetched = {}, {}
     for cid in ids:
         cid = str(cid)
-        if is_fresh(cache.get(cid)):  # served from cache; stale/missing entries fall through to fetch
-            out[cid] = cache[cid]
+        old = cache.get(cid) or {}
+        if is_fresh(old) or time.time() - old.get("_tried", 0) < MISSING_SECS:
+            out[cid] = old            # served from cache; stale/missing entries fall through to fetch
+            continue
+        blank = {"name": names.get(cid) or f"<{cid}?>", "full_name": "?", "cmc": 0,
+                 "color": "?", "rarity": "?", "type": "(lookup failed: Scryfall didn't answer)"}
+        if _is_down("scryfall"):
+            out[cid] = old or blank
             continue
         try:
-            rec = _scry_rec(json.loads(_get(f"https://api.scryfall.com/cards/arena/{cid}")))
+            rec = _scry_rec(json.loads(_ask("scryfall", f"https://api.scryfall.com/cards/arena/{cid}", QUICK)))
         except Exception as e:
             rec = None
-            if names.get(cid):     # arena_id not assigned yet -> fall back to an exact-name lookup
+            if names.get(cid) and not _is_down("scryfall"):   # no arena_id yet -> look up the exact name
                 try:
-                    rec = _fetch_by_name(names[cid], set_code)
+                    rec = _fetch_by_name(names[cid], set_code, QUICK)
                     time.sleep(0.06)
                 except Exception:
                     rec = None
+            if rec is None and _is_down("scryfall"):
+                out[cid] = old or blank
+                continue
             if rec is None:
-                rec = {"name": names.get(cid) or f"<{cid}?>", "full_name": "?", "cmc": 0,
-                       "color": "?", "rarity": "?", "type": f"(lookup failed: {e})"}
+                rec = {**blank, "type": f"(lookup failed: {e})", "_tried": time.time()}
         cache[cid] = rec
         out[cid] = rec
         fetched[cid] = rec     # only the freshly-fetched entries; merged in late to avoid clobbering
@@ -170,7 +210,7 @@ def set_fetch(set_code, id_names=None):
     fetched, by_name = {}, {}
     n = 0
     while url:
-        resp = json.loads(_get(url))
+        resp = json.loads(_ask("scryfall", url))
         for d in resp.get("data", []):
             rec = _scry_rec(d)
             by_name.setdefault(_front_name(rec.get("name")), rec)
@@ -196,14 +236,17 @@ def set_fetch(set_code, id_names=None):
     return n, n_named
 def warm_set(cfg):
     """Pre-cache the whole set so live drafts make ZERO per-card queries.
-    17Lands gives name/color/rarity/stats keyed by mtga_id; Scryfall supplies cost + text + P/T."""
+    17Lands gives name/color/rarity/stats keyed by mtga_id; Scryfall supplies cost + text + P/T.
+    Exits with an error when something is missing, so "Done" always means the set is ready."""
     print(f"\n  Warming {cfg['set']} from Scryfall (cost + oracle text + P/T)...")
     # 17Lands is the source of the id->name map that lets set_fetch/resolve_ids fall back to a
     # name lookup for sets Scryfall hasn't assigned arena_ids to yet.
+    missing = []
     try:
         data = seventeen(cfg["set"], cfg["fmt"], cfg["days"], cfg["refresh"])
-    except Exception:
+    except Exception as e:
         data = []
+        missing.append(f"win rates ({e})")
     id_names = {str(c["mtga_id"]): c.get("name") for c in data if c.get("mtga_id")}
     try:
         n, n_named = set_fetch(cfg["set"], id_names)
@@ -212,7 +255,16 @@ def warm_set(cfg):
               f"Scryfall cache now holds {len(load_scry())} cards.")
     except Exception as e:
         print(f"  set search failed ({e}). Falling back to per-card from 17Lands ids...")
-        resolve_ids(list(id_names), id_names, cfg["set"])
+        if _is_down("scryfall"):
+            missing.append("card texts (Scryfall didn't answer)")
+        else:
+            got = resolve_ids(list(id_names), id_names, cfg["set"])
+            unread = sum(not is_fresh(r) for r in got.values())
+            if unread or not got:
+                missing.append(f"card texts for {unread or 'all'} cards")
+    if missing:
+        raise SystemExit(f"\n  {cfg['set']} is not ready. Missing: {'; '.join(missing)}.\n"
+                         f"  Check your connection and the set code, then run `warm --set {cfg['set']}` again.\n")
     print("  Done — future `pull`/`rank` for this set = 0 live queries "
           "(17Lands itself caches 24h).\n")
 def _time_period(days):
@@ -228,11 +280,28 @@ def _time_period(days):
     if d <= 14:
         return "LAST_TWO_WEEKS"
     return "ALL_TIME"
-def seventeen(set_code, fmt, days, refresh=False):
+_TOLD = set()          # saved lists we already said we're using, so one command says it once
+def seventeen(set_code, fmt, days, refresh=False, optional=False):
+    """The 17Lands card list, saved for a day. A saved copy also covers for 17Lands when it doesn't
+    answer: then we only wait a few seconds, and not again for ten minutes. `optional`: the caller can
+    do without this list, so don't wait long for it either."""
     path = os.path.join(CACHE, f"17lands_{set_code}_{fmt}_{days}d.json")
-    if not refresh and os.path.exists(path) and (time.time() - os.path.getmtime(path) < 86400):
+    have = os.path.exists(path)
+    def saved(why):
+        day = datetime.date.fromtimestamp(os.path.getmtime(path))
+        if path not in _TOLD:
+            _TOLD.add(path)
+            print(f"  ⚠ {why}. Using the {set_code} {fmt} win rates saved on {day}.")
         with open(path) as f:
             return json.load(f)
+    if not refresh and have and (time.time() - os.path.getmtime(path) < 86400):
+        with open(path) as f:
+            return json.load(f)
+    hurry = (have or optional) and not refresh
+    if hurry and _is_down("17lands"):
+        if have:
+            return saved("17Lands isn't answering")
+        raise NoRatings(f"17Lands isn't answering and no {set_code} {fmt} win rates are saved")
     # 17Lands moved the live card-stats feed to /api/card_data (event_type + time_period).
     # The old /card_ratings/data endpoint still answers but now returns the card list with
     # every win-rate/seen stat nulled — so it must not be used. The new payload wraps the
@@ -241,19 +310,14 @@ def seventeen(set_code, fmt, days, refresh=False):
     url = (f"https://www.17lands.com/api/card_data?expansion={set_code}"
            f"&event_type={fmt}&time_period={_time_period(days)}")
     try:
-        raw = json.loads(_get(url))
+        raw = json.loads(_ask("17lands", url, QUICK if hurry else 30))
         data = raw["data"] if isinstance(raw, dict) and "data" in raw else raw
     except Exception as e:
         # 17Lands outage / network error: fall back to a stale cache if we have
         # one, otherwise surface a clear error instead of an opaque URLError.
-        if os.path.exists(path):
-            print(f"  ⚠ 17Lands fetch failed ({e}); using stale cache "
-                  f"{os.path.basename(path)}")
-            with open(path) as f:
-                return json.load(f)
-        raise RuntimeError(
-            f"17Lands unavailable and no cache for {set_code}/{fmt}: {e}"
-        ) from e
+        if have:
+            return saved(f"17Lands fetch failed ({e})")
+        raise NoRatings(f"17Lands fetch failed ({e}) and no {set_code} {fmt} win rates are saved") from e
     for c in data if isinstance(data, list) else []:
         c["url"] = _scryfall_image(c.get("url"))
     _atomic_json(path, data)
@@ -317,8 +381,8 @@ def ratings(set_code, fmt, days, refresh=False):
     if (data and len(rated) == len(data)) or (rated and fmt == "PremierDraft"):
         return data, fmt
     try:
-        premier = _with_z(seventeen(set_code, "PremierDraft", max(int(days), 1200), refresh))
-    except RuntimeError:                          # no answer and nothing saved: go with what there is
+        premier = _with_z(seventeen(set_code, "PremierDraft", max(int(days), 1200), refresh, bool(rated)))
+    except NoRatings:                             # no answer and nothing saved: go with what there is
         return data, fmt
     known = {c.get("mtga_id"): c for c in premier if c.get("ever_drawn_win_rate")}
     if not rated:

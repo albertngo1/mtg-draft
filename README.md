@@ -49,6 +49,10 @@ python3 src/mtg-draft.py pull
 
 The set, format and your colors are detected from the draft automatically.
 
+The first draft command also starts a small background program that keeps copying Arena's whole log
+into `data/logs/` (50 MB at most), so your finished drafts can be saved and reviewed. It runs until
+you restart the computer or run `python3 src/mtg-draft.py capture stop`.
+
 - `watch` re-ranks automatically each time a new pack shows up. Run it in a second window.
 - `sealed` ranks your whole Sealed pool. Open the event's deck builder in Arena first.
 - On Windows, use `mtg-draft.bat` (for example `mtg-draft.bat pull`). On macOS and Linux there's
