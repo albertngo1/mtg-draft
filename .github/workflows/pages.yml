@@ -18,6 +18,7 @@ on:
       - 'card-reference/*-card-reference.md'
       - 'card-reference/site/**'
       - 'card-reference/build_site.py'
+      - 'draft-guides/prerelease/**'      # the /prerelease/ pages
       - '.github/workflows/pages.yml'
   workflow_dispatch:        # lets you force a rebuild without touching a file
 

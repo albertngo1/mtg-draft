@@ -3,7 +3,9 @@ set page carries the grade key and the search box the site's script drives.
 
     python3 -m unittest tests.test_build_site -v
 """
+import hashlib
 import importlib.util
+import json
 import os
 import pathlib
 import tempfile
@@ -101,6 +103,22 @@ class SiteScriptTests(unittest.TestCase):
         self.assertIn("'filtering'", js)
         css = (REPO / "card-reference" / "site" / "site.css").read_text(encoding="utf-8")
         self.assertIn("body.filtering .sethead { display: none; }", css)
+
+
+class DeployTests(unittest.TestCase):
+    def test_a_change_to_a_page_the_site_builds_redeploys_it(self):
+        # A guide edited without a trigger here stays live in its old version.
+        workflow = (REPO / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        triggers = workflow.split("workflow_dispatch")[0]
+        for source in ("card-reference/*-card-reference.md", "card-reference/site/**",
+                       "card-reference/build_site.py", "draft-guides/prerelease/**"):
+            self.assertIn("- '%s'" % source, triggers)
+
+    def test_the_prerelease_manifest_matches_its_files(self):
+        folder = REPO / "draft-guides" / "prerelease"
+        for code, entry in json.loads((folder / "manifest.json").read_text())["sets"].items():
+            for name, meta in [(entry["file"], entry), *entry["companions"].items()]:
+                self.assertEqual(hashlib.sha1((folder / name).read_bytes()).hexdigest(), meta["sha1"], name)
 
 
 class OnePagerTests(unittest.TestCase):

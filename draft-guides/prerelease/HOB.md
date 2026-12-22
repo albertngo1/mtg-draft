@@ -611,36 +611,22 @@ You need 2 of 3 wins, so what loses matches is one player getting a deck they ca
 
 | Pilot profile | Give them | Why |
 |---|---|---|
-| Limited novice | **B/G Wolves**, then **R/W Dwarves** | Curve out, attack, point removal at blockers. B/G first: fewest in-combat decisions to get wrong |
+| Limited novice | **R/W Dwarves** | Curve out, attack, point removal at blockers. B/G looks simpler but asks for patience and blocking (below) |
 | Experienced but rusty | **the grindy / leftovers deck** (often W/U recruit) | Recruit rewards knowing what to discard |
 | Most current reps | **the bomb deck** | |
 
 **Never give B/R Goblins to the novice**, even though it's the strongest pair. Amass is the most removal-vulnerable board state in the format — one removal spell erases every counter you've invested — and knowing when to sacrifice the Army for value instead of growing it is a learned skill. Give B/R to whoever has the most recent reps.
 
-### This team, specifically
+### Two kinds of player to plan around
 
-Two teammates with opposite failure modes. Neither is a weak player; both are strong at something the other isn't, and the assignments below are built around that rather than around a skill ranking.
+#### A Constructed player who is new to Limited
 
-#### Andy — Mythic in Constructed on one deck (mono-green landfall), new to Limited
+They bring sequencing, a proactive plan and comfort with attacking. What they haven't practised is
+Limited's own skill set: **when to hold removal**, **when to block**, holding up mana for instants, and
+pricing a card they have never seen. **Don't let them build alone, and say the removal and blocking
+parts out loud before round one.**
 
-**Read the Mythic carefully: it's Mythic with a single linear deck, not Mythic across a format.** Climbing with mono-green landfall is real — it takes reps and discipline — but it is close to the **least transferable** Constructed experience for Limited. On that deck he has never built a deck, never made a mana-base decision, never mulliganed on colours, and never held up interaction. Treat the experience as **narrow and deep**, not broad.
-
-**What genuinely transfers:**
-
-- A **proactive creature plan.** He's comfortable playing to the board, attacking, and winning through one large trampling threat. That is exactly what B/G and R/W want to do.
-- **Landfall as a concept** — he'll read G/U faster than anyone at the table.
-- **Sequencing land drops** and playing around his own curve.
-
-**What doesn't transfer, and matters:**
-
-- **Using removal.** Mono-green plays almost none. In Limited, knowing *when to hold* removal and what to point it at is a top-three skill and he has no reps at it. Expect him to fire it at the first creature he sees.
-- **Blocking.** Landfall decks race; they rarely block well. Limited games are decided on the ground.
-- **Instant-speed play.** He's used to sorcery-speed pump; holding up mana won't be instinctive.
-- **Pricing unfamiliar cards.** A fixed 60-card list never asked him to evaluate a card he'd never seen.
-
-So "he'll build badly but pilot fine" is **half right at best** — there's a build gap *and* an interaction gap. **Don't let him build alone, and say the removal-and-blocking part out loud before round one rather than assuming it.**
-
-The specific reflexes to head off at deckbuild:
+The reflexes to head off at deckbuild:
 
 | Reflex | Why it's wrong here | The rule |
 |---|---|---|
@@ -651,48 +637,40 @@ The specific reflexes to head off at deckbuild:
 | Mulliganing to find the good draw | Limited is lower-power; every card lost hurts more | Keep 2–5 lands. Rarely mulligan |
 | Over-respecting the unknown | You play around tricks you know exist; in a brand-new set nobody knows | Ask "does a long game favour me?" first |
 
-**Give him B/G Wolves specifically**, not "R/W or B/G." Ferocious is the closest thing in HOB to the deck he already knows: keep a big creature on board, attack, win through size. R/W is the more decision-dense lane — equip timing, when to move equipment between creatures — and that's the kind of decision density he has the least practice with. **Do not give him B/R Goblins**; amass sequencing is the single hardest thing in the format.
-
-**Two things to tell him before round one, because his deck never taught them:**
+Two things to tell them before round one:
 
 1. *"Don't spend removal on the first creature you see."* In a format this creature-dense, the removal spell you held is usually better than the one you cast on turn three.
-2. *"You're allowed to block."* Racing is his default. Sealed games go long and are decided on the ground.
+2. *"You're allowed to block."* Sealed games go long and are decided on the ground.
 
-**One sentence to say to him at the census:** *"Build it like a creature deck that happens to have removal, not a removal deck that happens to have creatures."*
+And one for the build: *"Build it like a creature deck that happens to have removal, not a removal deck that happens to have creatures."*
 
-#### Kyle — the analytical one
+#### A player who likes to solve things
 
-Opposite risk: not that he'll misvalue cards, but that he'll try to **solve the pool instead of building a deck**, and the clock is the resource that actually runs out. Three specific traps, all of which HOB makes worse:
+The risk isn't misvalued cards. It's **solving the pool instead of building a deck**, and the clock is what runs out. Three traps, all of which HOB makes worse:
 
 - **The greedy manabase.** HOB has a lot of fixing — [8 nonbasic lands](https://scryfall.com/search?q=set%3Ahob+type%3Aland+-type%3Abasic) plus Treasure makers and Thrór's Map — and a good manabase argument can be constructed for almost any splash. But the archetypes are on rails and there's very little worth splashing *for*. The math being sound doesn't make the splash correct.
-- **Synergy that needs three pieces.** He'll spot the amass-sacrifice loop or the equipment engine and want to assemble it. That's exactly the "cut every card that's only good if the theme is on" trap, and it's worse in a three-way split where each deck gets a thinner slice of its own theme.
-- **Re-solving after new information.** Every card read in the reading phase is a reason to reconsider the config. It isn't.
+- **Synergy that needs three pieces.** The amass-sacrifice loop and the equipment engine both invite assembly. That's exactly the "cut every card that's only good if the theme is on" trap, and it's worse in a three-way split where each deck gets a thinner slice of its own theme.
+- **Re-solving after new information.** Every card read in the reading phase looks like a reason to reconsider the config. It isn't.
 
-**Put his strength where it actually pays: give him the contested pass.** Allocating contested cards across three decks by *marginal* value — which deck has the worse alternative, not which uses it better — is a genuine optimization problem and he'll do it better than anyone. It's also naturally time-boxed at eight minutes.
-
-**Give him the grindy / leftovers deck**, usually W/U recruit. It's the hardest of the three to build well and the one that most rewards squeezing value out of marginal cards, and recruit is a genuinely skill-testing mechanic — every trigger is a real "what do I discard" decision.
-
-**Give him a hard stop, out loud.** *"Twenty minutes, then your deck is done."* An open-ended optimizer with no deadline is the single biggest clock risk on this team.
+**Put that strength on the contested pass.** Allocating contested cards across three decks by *marginal* value — which deck has the worse alternative, not which uses it better — is a genuine optimization problem, and it's time-boxed at eight minutes. Then give a hard stop, out loud: *"Twenty minutes, then your deck is done."*
 
 #### Suggested roles
 
 | Role | Who | Why |
 |---|---|---|
-| **Decider** | Albert | Most Limited reps and the person holding this guide |
-| **Scribe + contested pass** | Kyle | Marginal-value allocation is the one place analysis genuinely wins |
-| **Clock** | Andy | Deliberately: it carries **zero card-evaluation load**, so it's the one job his Limited inexperience can't affect — and it puts the stop-times in the hands of the person least likely to want to keep optimizing |
+| **Decider** | Most Limited reps | Calls the configuration and ends the arguments |
+| **Scribe + contested pass** | The most analytical player | Marginal-value allocation is the one place analysis genuinely wins |
+| **Clock** | The player newest to Limited | It carries **zero card-evaluation load**, and it puts the stop-times in the hands of the person least likely to want to keep optimizing |
 
-That last one is the point of the arrangement. The novice enforcing the clock on the optimizer is a better team than either instinct left unchecked.
+**All three decks are locked** (`R/W + B/R + B/G`), so assignment is fixed before you open a pack:
 
-**All three seats are locked** (`R/W + B/R + B/G`), so assignment is fixed before you open a pack:
-
-| Seat | Deck | Rationale |
+| Deck | Best pilot | Rationale |
 |---|---|---|
-| **Andy** | **R/W Dwarves** — fixed, whichever way seat 3 goes | **R/W's decisions are proactive** (which creature to grow, where equipment goes, what to attack into) — that's advancing a board, which is what mono-green landfall trained. It also carries 5–6 removal, which forces the reps he's never had |
-| **Albert** | **B/R Goblins** | Best deck and the most removal-vulnerable board state in the format; needs the most reps |
-| **Kyle** | **B/G Golgari** | Ferocious is a timing puzzle — when to hold attackers, when the wind-up is worth telegraphing — and it's the archetype with the most trophy reports. If the pool forces the W/U exception, he takes that instead; he's the one who can build either |
+| **R/W Dwarves** | New to Limited, used to attacking | **Its decisions are proactive** (which creature to grow, where equipment goes, what to attack into). It also carries 5–6 removal, which gives the practice |
+| **B/R Goblins** | Most reps | Best deck and the most removal-vulnerable board state in the format |
+| **B/G Golgari** | The most analytical player | Ferocious is a timing puzzle — when to hold attackers, when the wind-up is worth telegraphing — and it's the archetype with the most trophy reports. If the pool forces the W/U exception, this player takes that instead |
 
-**Earlier drafts of this file put Andy on B/G. That was wrong** and is corrected here. **B/G's decisions are reactive** — hold attackers back until ferocious switches on, then read whether the opponent has the trick you just advertised. Patience and blocking are precisely his two named gaps, and the format's own reports confirm B/G telegraphs. **B/R is ruled out for him** on amass sequencing, and **W/U is the worst possible fit** — a discard decision on every recruit trigger.
+**B/G looks like the easy deck and isn't.** Its decisions are reactive: hold attackers back until ferocious switches on, then read whether the opponent has the trick you just advertised. The format's own reports confirm B/G telegraphs. For a new player **B/R is out** on amass sequencing, and **W/U is the worst fit** — a discard decision on every recruit trigger.
 
 ### Talking during the match is the biggest edge in the format
 

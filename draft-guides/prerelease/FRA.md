@@ -683,11 +683,11 @@ with the most removal to split between two seats.
 
 Total castable removal across the three: **26 + 21 + 13 = 60**.
 
-| Seat | Pair | Role | Plan |
+| Player | Pair | Role | Plan |
 |---|---|---|---|
-| **Albert** | **B/G Garruk's Bestiary** | **Decider** | Deathtouch trades, grindy value, wins the long game one trade at a time. The most blocking decisions on the table |
-| **Kyle** | **B/R Stingerquill** | **Scribe** + contested-card pass | The removal deck. Kill everything, win with whatever's left — not a burn-out deck. Hardest sequencing, most rewarding |
-| **Andy** | **W/U Fatehold** | **Clock** | Cheap fliers, surveil, curve out and attack. Deepest two-drop pair in the set and the cheapest |
+| **Most Limited reps** | **B/G Garruk's Bestiary** | **Decider** | Deathtouch trades, grindy value, wins the long game one trade at a time. The most blocking decisions on the table |
+| **Most analytical** | **B/R Stingerquill** | **Scribe** + contested-card pass | The removal deck. Kill everything, win with whatever's left — not a burn-out deck. Hardest sequencing, most rewarding |
+| **Newest to Limited** | **W/U Fatehold** | **Clock** | Cheap fliers, surveil, curve out and attack. Deepest two-drop pair in the set and the cheapest |
 
 **Why W/U for the newest player even though it has the least removal of the three:** that's the
 point. Holding removal correctly — use it now or save it? — is the decision new Limited players
