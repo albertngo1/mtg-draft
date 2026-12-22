@@ -14,6 +14,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -292,7 +293,7 @@ class PickTwo(CoachTest):
         out = self.tmp / "replay.md"
         (self.tmp / "data" / "cache").mkdir(parents=True)
         # replay.py is a script that works from its own repo folder: run it from a copy
-        import shutil, subprocess
+        import subprocess
         shutil.copytree(ROOT / "src", self.tmp / "src", ignore=shutil.ignore_patterns("mtgcommander", "ingest"))
         shutil.copy(self.cache / "scryfall_arena.json", self.tmp / "data" / "cache")
         r = subprocess.run([sys.executable, str(self.tmp / "src" / "replay.py"), path, str(out), "--no-ai"],
@@ -621,6 +622,31 @@ class IdlePolling(CoachTest):
                   _follow_local=lambda c, on_data: on_data(b"Draft.Notify"))
         capture.tail_follow(str(self.tmp / "cfg.json"))
         self.assertIn("draft update FAILED: ValueError: odd line", (self.tmp / "debug.log").read_text())
+
+
+class ReplayNotes(CoachTest):
+    """Finding 9: replays had no AI notes for weeks because the service couldn't find `claude`."""
+
+    def start(self, token, claude):
+        (self.tmp / "cfg.json").write_text(json.dumps({"out": str(self.stream), "log": str(self.log)}))
+        if token:
+            (self.tmp / "claude-token.txt").write_text("not a real token")
+        self.swap(etl, ROOT=str(self.tmp))
+        self.swap(capture, _follow_local=lambda c, on_data: None)
+        self.swap(shutil, which=lambda name: claude)
+        del os.environ["MTG_REPLAY_AI"]                  # setUp turns the notes off and restores this
+        capture.tail_follow(str(self.tmp / "cfg.json"))
+        log = self.tmp / "debug.log"
+        return log.read_text() if log.exists() else ""
+
+    def test_a_service_that_cannot_find_claude_says_so(self):
+        self.assertIn("can't find `claude`", self.start(token=True, claude=None))
+
+    def test_nothing_to_say_when_nobody_asked(self):
+        self.assertEqual(self.start(token=False, claude=None), "")
+
+    def test_nothing_to_say_when_it_finds_claude(self):
+        self.assertEqual(self.start(token=True, claude="/bin/claude"), "")
 
 
 class QuickHistory(CoachTest):

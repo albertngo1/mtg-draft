@@ -455,9 +455,12 @@ stat columns) and its **per-card LoL guide note** (joined from the guide by name
 appends **both set-level expert guides** (Lords of Limited + NumotTheNummy) as archetype/meta context,
 so takes reflect the experts' reads, newest-source-wins on conflict. It needs a long-lived
 `CLAUDE_CODE_OAUTH_TOKEN` (env, or a gitignored
-`claude-token.txt` at the repo root). To have the daemon's auto-replays include takes too, set
-`MTG_REPLAY_AI=1`; it's off by default so the background capture stays token-free and offline. Failures
-are silent — the deterministic replay is unaffected.
+`claude-token.txt` at the repo root). The replays the capture process writes include takes when that
+file exists and the process can find `claude` on its PATH; `MTG_REPLAY_AI=0` turns them off,
+`MTG_REPLAY_AI=1` on. A service manager's PATH is often short, so `claude` isn't found: its start is then
+noted in `data/logs/capture-debug.log`. Each replay makes two calls on your Claude plan, about 70,000
+tokens of input together, and tries again up to three times if they fail. A failure leaves the
+deterministic replay as it is.
 
 **Ratings for re-run / rotated sets:** if the drafted format has no 17Lands win-rate data yet (e.g. a
 Quick Draft re-run early in its window), `draft` automatically proxies with the set's original

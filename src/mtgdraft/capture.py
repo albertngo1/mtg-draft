@@ -1,7 +1,7 @@
-import sys, os, json, time, datetime, signal, subprocess
+import sys, os, json, time, datetime, shutil, signal, subprocess
 from .config import CAP_MB_DEFAULT, CFGFILE, DEFAULTS, LOGDIR, PIDFILE, SCRY_CACHE, SHIM, STREAM
 from .logread import _read_mode
-from .etl import refresh_current
+from .etl import _replay_ai_enabled, refresh_current
 
 HEALTH_IDLE_SECS = 180   # command-path health check: no follower heartbeat this long => recycle (>3 idle ticks)
 DBGLOG = os.path.join(LOGDIR, "capture-debug.log")  # always-on, capped follower diagnostics
@@ -189,6 +189,8 @@ def tail_follow(cfgpath):
     enrich_cfg.update({"set_explicit": False, "fmt_explicit": False,
                        "colors_explicit": False, "refresh": False})
     auto_enrich = c.get("enrich", True)
+    if auto_enrich and _replay_ai_enabled() and not shutil.which("claude"):
+        _dbg("AI notes are asked for, but this process can't find `claude` on its PATH: replays get none")
     # Re-enrich when a chunk carries a draft signal: Quick Draft emits `DraftPack`; Premier/human
     # drafts emit no DraftPack at all, so also fire on their pack (`Draft.Notify`) and pick
     # (`MakePick`) markers — otherwise current.json (the deck-state store) is never built live.
