@@ -141,6 +141,13 @@ class SectionLinkTests(unittest.TestCase):
         self.assertFalse([r for r in rules[1:] if re.search(r"\btop:", r)])
         self.assertIn("setProperty('--bar', bar.offsetHeight + 'px')", js)
 
+    def test_a_section_link_holds_its_target(self):
+        # Tiles get their real height only near the screen, so a plain link to "Black" stopped
+        # 10,000px short. Checked in a browser; this only guards the handler that fixes it.
+        js = (REPO / "card-reference" / "site" / "site.js").read_text(encoding="utf-8")
+        self.assertRegex(js, r"querySelectorAll\('\.jump a'\)")
+        self.assertIn("scrollIntoView({ behavior: 'instant' })", js)
+
 
 class DeployTests(unittest.TestCase):
     def test_a_change_to_a_page_the_site_builds_redeploys_it(self):

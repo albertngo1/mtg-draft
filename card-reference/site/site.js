@@ -15,6 +15,27 @@
     else window.addEventListener('resize', fitBar);
   }
 
+  /* ---- section links: tiles only get their real height near the screen, so a section
+     moves while the page scrolls to it. Jump there and hold it for a few frames. ---- */
+  function jumpTo(hash) {
+    var to = hash.length > 1 && document.getElementById(hash.slice(1)), frames = 30;
+    if (!to || !to.scrollIntoView) return false;
+    (function hold() {
+      to.scrollIntoView({ behavior: 'instant' });
+      if (frames--) requestAnimationFrame(hold);
+    })();
+    return true;
+  }
+  document.querySelectorAll('.jump a').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var hash = a.getAttribute('href');
+      if (!jumpTo(hash)) return;
+      e.preventDefault();
+      history.pushState(null, '', hash);
+    });
+  });
+  if (location.hash) window.addEventListener('load', function () { jumpTo(location.hash); });
+
   /* ---- card filtering (set pages only) ---- */
   var input = document.getElementById('q');
   if (!input) return;
