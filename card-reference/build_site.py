@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import json
 import math
 import re
 import shutil
@@ -38,8 +39,8 @@ TEMPLATE_DIR = REF_DIR / "site"
 SITE_TITLE = "MTG Card Reference"
 SITE_TAGLINE = (
     "Every draftable card in a set as a tile — the card image, its 17Lands "
-    "win-rate numbers, an expert letter grade, notes distilled from the draft "
-    "guides, and an AI take."
+    "win-rate numbers, an expert letter grade, notes from podcasts, videos and "
+    "written reviews, and an AI take."
 )
 REPO_URL = "https://github.com/albertngo1/mtg-draft"
 
@@ -378,6 +379,33 @@ def render_grid(block: str, scale=None, code: str = "") -> tuple[str, int]:
 
 
 # --------------------------------------------------------------------------
+# Written set reviews.  Their notes are the reviewers' own words, cut to the
+# first sentences, so a page that shows them says whose they are and links them.
+# --------------------------------------------------------------------------
+
+REVIEW_SITES = (("\U0001f4dd DS", "draftsim", "Draftsim"),
+                ("\U0001f170 AZ", "mtgazone", "MTG Arena Zone"),
+                ("\U0001f0cf TCG", "tcgplayer", "TCGplayer"))
+
+
+def review_credit(code: str, raw: str, guides: Path = GUIDE_DIR.parent) -> str:
+    """HTML crediting every written review whose notes appear in this set's reference, or ''."""
+    said = []
+    for tag, folder, site in REVIEW_SITES:
+        if "<b>%s:</b>" % tag not in raw:
+            continue
+        entry = json.loads((guides / folder / "manifest.json").read_text(encoding="utf-8"))["sets"][code]
+        who = re.sub(r"\s*\([^)]*\)", "", entry["reviewer"]).replace(", ", " and ")
+        url = entry.get("source_url") or entry["source_urls"][0]
+        said.append('%s notes are by %s, from <a href="%s" target="_blank" rel="noopener">%s</a>' % (
+            tag, html.escape(who), html.escape(url, quote=True), site))
+    if not said:
+        return ""
+    return ('<p class="gradekey">%s. They are the reviewers\' own words, shortened to the first '
+            'sentences. Read the full reviews on their sites.</p>' % "; ".join(said))
+
+
+# --------------------------------------------------------------------------
 # Parsing one <SET>-card-reference.md into the pieces the page needs.
 # --------------------------------------------------------------------------
 
@@ -481,6 +509,7 @@ def parse_set(path: Path) -> dict:
         "grade_src": grade_src,
         "guides": guides,
         "scale": scale,
+        "credit": review_credit(code, raw),
         "mtime": dt.datetime.fromtimestamp(path.stat().st_mtime),
         "bytes": path.stat().st_size,
     }
@@ -750,6 +779,7 @@ def render_set(s: dict, pre: list[dict] | None = None) -> str:
     <h1>{s['code']}{' &middot; ' + html.escape(name) if name else ''}</h1>
     <div class="prose">{s['hero_html']}</div>
     {gradekey}
+    {s.get("credit", "")}
     {brief}
   </section>
   {sections}

@@ -13,7 +13,15 @@
    "cards_with_notes": 280,
    "scale": "0-5, used verbatim (split grades kept as written)",
    "evidence_note": "Pre-gameplay predictions; 17Lands GIH WR supersedes.",
-   "sha1": "f5fd2a95bf2510a227c7581fdc16c7125ba43c0a"
+   "sha1": "f5fd2a95bf2510a227c7581fdc16c7125ba43c0a",
+   "source_urls": [
+    "https://www.tcgplayer.com/content/article/Reality-Fracture-Limited-Magic-The-Gathering-Set-Review-White/96d152d7-f0f7-498a-a6e2-fd1f738f0641/",
+    "https://www.tcgplayer.com/content/article/Reality-Fracture-Limited-Magic-The-Gathering-Set-Review-Blue/0d5d7daa-b791-4b94-8194-153c45fb726f/",
+    "https://www.tcgplayer.com/content/article/Reality-Fracture-Limited-Magic-The-Gathering-Set-Review-Black/b252c861-ba3f-41e2-b78f-44143a1b7356/",
+    "https://www.tcgplayer.com/content/article/Reality-Fracture-Limited-Magic-The-Gathering-Set-Review-Red/225b6c35-243c-4ffa-bfc3-e30476eb558b/",
+    "https://www.tcgplayer.com/content/article/Reality-Fracture-Limited-Magic-The-Gathering-Set-Review-Green/b9014a77-9d15-4605-84f0-6fdea0637ae2/",
+    "https://www.tcgplayer.com/content/article/Reality-Fracture-Limited-Magic-The-Gathering-Set-Review-Multicolor-Colorless-and-Lands/3e4f8a30-762b-4dea-ae33-905be2bd6d19/"
+   ]
   }
  }
 }

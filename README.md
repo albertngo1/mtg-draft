@@ -5,8 +5,8 @@ from Arena's log file and ranks the cards by their [17Lands](https://www.17lands
 
 **Just want to look up cards?** The [card reference site](https://albertngo1.github.io/mtg-draft/)
 has every card from 14 sets with win rates, expert grades and notes, and nothing to install.
-Newest set: Star Trek ([cards](https://albertngo1.github.io/mtg-draft/sets/TRK.html), launch-day
-17Lands data).
+Newest set: Star Trek ([cards](https://albertngo1.github.io/mtg-draft/sets/TRK.html), 17Lands data
+from its first ten days).
 
 ## What it looks like
 
@@ -97,8 +97,8 @@ cards are scored. It's in [ARCHITECTURE.md → Commander deck builder](./ARCHITE
   page has every card's image, 17Lands stats, reviewer grades, expert notes and an AI take. It also
   has a format brief covering archetypes, the draft plan, and things the numbers miss.
 - **[draft-guides/](./draft-guides/)**: per-set strategy notes summarized from five Limited
-  YouTube channels and podcasts. [`src/ingest/DISTILL.md`](./src/ingest/DISTILL.md) explains how
-  they're made.
+  YouTube channels and podcasts ([`src/ingest/DISTILL.md`](./src/ingest/DISTILL.md) explains how
+  they're made), plus card notes quoted from written set reviews.
 - **[`src/sealed_algo.py`](./src/sealed_algo.py)**: picks the best 40 cards from a Sealed pool,
   trained on 17Lands trophy decks. See
   [ARCHITECTURE.md → Sealed pool builder](./ARCHITECTURE.md#sealed-pool-builder-srcsealed_algopy).
@@ -111,7 +111,12 @@ cards are scored. It's in [ARCHITECTURE.md → Commander deck builder](./ARCHITE
 - [Scryfall](https://scryfall.com/) for card text and images. Data is fetched as you use the tool,
   not bundled here. Please follow their [API guidelines](https://scryfall.com/docs/api).
 - Lords of Limited, NumotTheNummy, Limited Resources, Limited Level-Ups and Rough Drafts, whose
-  videos the draft guides summarize. The guides are notes, not transcripts. Go watch the originals.
+  videos the draft guides summarize. Those guides are notes, not transcripts. Go watch the originals.
+- [Draftsim](https://draftsim.com/) (Andrew Quinn), [MTG Arena Zone](https://mtgazone.com/) (J2SJosh)
+  and [TCGplayer](https://www.tcgplayer.com/content) (Martin Jůza and Luis Scott-Vargas), for their
+  written reviews of Reality Fracture and Star Trek. The card notes from these reviews are the
+  reviewers' own words, shortened to the first sentences. Go read the full reviews. Reviewer grades
+  also come from [Card Game Base](https://cardgamebase.com/) and Limited Resources.
 - For Commander: [EDHREC](https://edhrec.com/), [Archidekt](https://archidekt.com/),
   [EDHTop16](https://edhtop16.com/) (which doesn't endorse this tool),
   [Commander Spellbook](https://commanderspellbook.com/) and [MTGJSON](https://mtgjson.com/). Their
@@ -122,4 +127,4 @@ with or endorsed by Wizards of the Coast or any of the sites it uses.
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE) for the code. The quoted reviews belong to their authors.

@@ -105,6 +105,31 @@ class SiteScriptTests(unittest.TestCase):
         self.assertIn("body.filtering .sethead { display: none; }", css)
 
 
+class ReviewCreditTests(unittest.TestCase):
+    """The written reviews are quoted word for word, so whoever wrote them is named and linked."""
+
+    def test_every_set_page_that_quotes_a_review_credits_and_links_it(self):
+        quoting = 0
+        for path in sorted((REPO / "card-reference").glob("*-card-reference.md")):
+            raw = path.read_text(encoding="utf-8")
+            page = build_site.render_set(build_site.parse_set(path), [])
+            for tag, folder, site in build_site.REVIEW_SITES:
+                shown = "<b>%s:</b>" % tag in raw
+                quoting += shown
+                self.assertEqual("%s notes are by " % tag in page, shown, (path.name, site))
+                if shown:
+                    self.assertRegex(page, r'<a href="https://[^"]*%s\.com/[^"]+"[^>]*>%s</a>' % (folder, site))
+        self.assertGreaterEqual(quoting, 1)
+
+    def test_a_set_without_quoted_reviews_says_nothing(self):
+        self.assertEqual(build_site.review_credit("TST", "<b>LR:</b> B."), "")
+
+    def test_the_readme_names_every_quoted_site(self):
+        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        for _tag, _folder, site in build_site.REVIEW_SITES:
+            self.assertIn("[%s](" % site, readme)
+
+
 class DeployTests(unittest.TestCase):
     def test_a_change_to_a_page_the_site_builds_redeploys_it(self):
         # A guide edited without a trigger here stays live in its old version.

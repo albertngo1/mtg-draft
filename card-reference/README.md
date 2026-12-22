@@ -96,7 +96,9 @@ without changing a file: `gh workflow run pages.yml --ref main`.
   from `data/cache/17lands_<SET>_PremierDraft_1200d.json`
 - **🤖 AI take** — independent, data-decoding verdict (flags soup-inflated win-rates, gives pick priority)
 - **📘 Lords of Limited / 🎙 NumotTheNummy / 🎧 Limited Resources / 🎓 Limited Level-Ups / 🎬 Rough
-  Drafts / 📝 Draftsim / 🅰 MTG Arena Zone** — expert notes parsed from `draft-guides/`. Names are matched exactly first, then a single
+  Drafts / 📝 Draftsim / 🅰 MTG Arena Zone / 🃏 TCGplayer** — expert notes parsed from `draft-guides/`.
+  The last three are the reviewers' own words, so the site credits and links them on every set page that
+  shows them (`review_credit` in `build_site.py`, from each folder's `manifest.json`). Names are matched exactly first, then a single
   fuzzy pass against the set's real card list, because auto-caption transcripts mangle card names
   ("Cactus Durantula" for Cactarantula, "Magitech Armor" for Magitek Armor). The pass uses a 0.78
   similarity cutoff and **refuses near-ties**, so a garble that could plausibly be two different cards
@@ -205,7 +207,8 @@ those are the floor. What varies is how much the rest of the world has written a
   carries 17Lands PremierDraft as of 2026-10-23 (~518k decks, 279/290 cards rated) and its 290 AI
   takes were rewritten that day on the live numbers plus per-pair IWD (the original takes were
   written pre-release from card text and Draftsim grades alone). Expert notes cover all 290 tiles:
-  the two pre-release web reviews (**DS**, **AZ**) plus post-release Limited Resources, Lords of
+  the pre-release TCGplayer review (**TCG**; Draftsim's and MTG Arena Zone's are left out for this
+  set, see `EXCLUDED_SOURCES`) plus post-release Limited Resources, Lords of
   Limited, Limited Level-Ups, Rough Drafts, Numot and Reddit.
 
 - **Guide-note coverage tracks how many channels covered the set**, not its quality. MSH and HOB have
