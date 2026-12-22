@@ -23,7 +23,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from mtgdraft import capture, cli, config, etl, logread, render, sources   # noqa: E402
+from mtgdraft import analysis, capture, cli, config, etl, logread, render, scale, sources   # noqa: E402
 
 LOGS = Path(__file__).resolve().parent / "draft_logs"
 QUICK, PREMIER, PICK_TWO = ((LOGS / f"{n}.txt").read_text() for n in ("quick", "premier", "pick_two"))
@@ -338,6 +338,95 @@ class HybridMana(CoachTest):
         self.assertIn("Card 106306", castable)
         self.assertIn("Card 106411", castable)
         self.assertIn("Card 106285", off)
+
+
+class Grades(CoachTest):
+    """Findings 4 and 5: tier words had fixed cut-offs, so nearly every best-of-three card was a
+    "bomb"; and cards the format has no win rate for yet showed n/a although Premier data exists."""
+    PACK = LAST_PREMIER_PACK[:5]
+
+    def table(self, fmt, *ids):
+        """{card id: (GIHWR, GRADE)} in printed order, and the whole output."""
+        out = self.coach("rank", "--set", "FRA", "--fmt", fmt, "--brief", *(ids or self.PACK))
+        rows = [ln.replace("(off)", "").split() for ln in out.splitlines() if re.match(r"  .Card \d", ln)]
+        # Card <id> <clr> <r> <mv> <GIHWR> <IWD> <ALSA> <N> <reviewer grade> [GRADE]
+        return {r[1]: (r[5], r[-1] if re.fullmatch(r"[A-F][\u2212+]?", r[-1]) else "") for r in rows}, out
+
+    def test_a_grade_is_relative_to_the_set_and_format(self):
+        premier, out = self.table("PremierDraft")
+        self.assertIn("GRADE = GIHWR against the average FRA card here, 54.", out)
+        for f in self.cache.glob("17lands_FRA_TradDraft_*"):       # best-of-three: everything 8 points up
+            rows = [{**c, "ever_drawn_win_rate": c["ever_drawn_win_rate"] + 0.08} for c in json.loads(f.read_text())]
+            f.write_text(json.dumps(rows))
+        trad, _out = self.table("TradDraft")
+        self.assertEqual({c: g for c, (_w, g) in premier.items()}, {c: g for c, (_w, g) in trad.items()})
+        self.assertGreater(len({g[0] for _w, g in trad.values()}), 2)  # and they differ from each other
+
+    def test_the_site_grades_with_the_same_rule(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_site", ROOT / "card-reference" / "build_site.py")
+        site = importlib.util.module_from_spec(spec); spec.loader.exec_module(site)
+        self.assertIs(site.grade_for, scale.grade_for)
+        rates = [None, .48, .52, .55, .55, .56, .58, .64]
+        by = scale.grade_scale(rates)
+        for r in rates[1:]:
+            self.assertEqual(scale.grade_for(r, by)[0], scale.grade_letter(scale.z_score(r, by)))
+        self.assertIsNone(scale.grade_for(None, by))
+        self.assertEqual(scale.grade_letter(None), "")
+
+    def test_premium_means_well_above_this_lists_average(self):
+        data, _fmt = sources.ratings("FRA", "PremierDraft", 120)
+        share = sum(map(analysis.is_premium, data)) / len(data)
+        self.assertTrue(0.15 < share < 0.45, share)
+        self.assertFalse(analysis.is_premium({"gih": 0.70}))        # no grade: not counted
+
+    def only_rated(self, *ids, rate=0.60):
+        """Early in a Quick Draft window: just these cards have a win rate."""
+        path = self.cache / "17lands_FRA_QuickDraft_120d.json"
+        rows = json.loads(path.read_text())
+        for i, c in enumerate(rows):
+            if str(c["mtga_id"]) in ids:
+                c["ever_drawn_win_rate"] = rate + ids.index(str(c["mtga_id"])) / 100
+            else:
+                c.update(ever_drawn_win_rate=None, ever_drawn_game_count=0, drawn_improvement_win_rate=None)
+        path.write_text(json.dumps(rows))
+
+    def test_unrated_cards_borrow_their_premier_win_rate(self):
+        self.only_rated("106306", "106411", "106285")
+        quick, out = self.table("QuickDraft")
+        premier, _out = self.table("PremierDraft")
+        self.assertEqual(quick["106306"], ("60.0%", quick["106306"][1]))
+        self.assertEqual(quick["106298"], (premier["106298"][0] + "*", premier["106298"][1]))
+        self.assertRegex(out, r"ratings: QuickDraft, \d+ of \d+ cards from PremierDraft")
+        self.assertIn("too few QuickDraft games yet", out)
+        # 106298 is one of the best cards in Premier, 106306 the worst of the three rated here
+        self.assertLess(list(quick).index("106298"), list(quick).index("106306"), out)
+
+    def test_borrowed_rates_reach_the_saved_draft(self):
+        self.only_rated("106306", "106411", "106285")
+        cards, label = etl.export_cards(self.cfg(set="FRA", fmt="QuickDraft"))
+        by_id = {c["id"]: c for c in cards}
+        self.assertEqual(by_id["106298"]["rated_in"], "PremierDraft")
+        self.assertNotIn("rated_in", by_id["106306"])
+        self.assertTrue(by_id["106298"]["vs_set"])
+        self.assertIn("from PremierDraft", label)
+
+    def test_a_format_with_no_rates_uses_premier_whole(self):
+        self.only_rated()
+        data, label = sources.ratings("FRA", "QuickDraft", 120)
+        self.assertEqual(label, "PremierDraft (historical proxy)")
+        self.assertFalse([c for c in data if c.get("rated_in")])
+
+    def test_no_premier_data_leaves_the_cards_unrated(self):
+        self.only_rated("106306", "106411", "106285")
+        (self.cache / "17lands_FRA_PremierDraft_1200d.json").unlink()
+        quick, _out = self.table("QuickDraft")
+        self.assertEqual(quick["106298"], ("n/a", ""))
+        self.assertEqual(set(list(quick)[-2:]), {"106298", "106394"})   # unrated cards go last
+
+    def test_premier_never_asks_twice(self):
+        sources.ratings("FRA", "PremierDraft", 120)
+        self.assertEqual(self.net, [])
 
 
 class QuickHistory(CoachTest):

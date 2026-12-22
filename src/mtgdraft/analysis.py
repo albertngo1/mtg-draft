@@ -1,8 +1,11 @@
 import re
+from .scale import PREMIUM_Z
 
-# GIH WR at/above which a card counts as a "premium" — the threshold used everywhere we read
-# openness (premiums seen/passed late by color). Single source of truth so etl + analysis agree.
-PREMIUM_GIH = 0.55
+def is_premium(c):
+    """A strong card for its set and format: grade B- or better (see scale.py). Used everywhere we
+    read openness (premiums seen/passed late by color). A fixed win rate can't do this: 55% is half of
+    all Premier cards and nearly every best-of-three card."""
+    return c.get("z") is not None and c["z"] >= PREMIUM_Z
 # A premium surviving to this pick (or later) means the color is underdrafted upstream — too early
 # before this and a strong card showing up means nothing.
 OPEN_LATE_PICK = 5
@@ -287,16 +290,16 @@ def _color_phrase(counter):
                    key=lambda kv: (-kv[1], "WUBRG".index(kv[0]) if kv[0] in "WUBRG" else 99))
     return ", ".join(f"{n} {COLOR_NAMES.get(ch, ch)}" for ch, n in items if n)
 def _premiums_seen_by_color(offered_cards):
-    """Premium cards (GIH WR >= PREMIUM_GIH) SEEN across a set of offered cards, counted by color
+    """Premium cards (see is_premium) SEEN across a set of offered cards, counted by color
     pip. SEEN = taken + passed — the *unconfounded* supply reaching the seat. Reading openness off
     cards *passed* is blind to your own colors (you keep the premiums you take, so your drafted color
     never accumulates a passed count and reads as dry); counting what you SAW fixes that confound."""
     from collections import Counter
     return Counter(ch for c in offered_cards
-                   if c.get("gih") and c["gih"] >= PREMIUM_GIH
+                   if is_premium(c)
                    for ch in (c.get("color") or "") if ch in "WUBRG")
 def _open_color_signal(picks):
-    """Open-color read: premium cards (GIH >= PREMIUM_GIH) still SEEN late (pick >= OPEN_LATE_PICK)
+    """Open-color read: premium cards (see is_premium) still SEEN late (pick >= OPEN_LATE_PICK)
     by color. A premium surviving to pick 5+ means that color is underdrafted upstream WHETHER OR NOT
     you took it — so we count every offered card (taken + passed), not just the ones you let go.
     Returns (signal_list, readable_phrase) with colors at >=4 late premiums seen, most-seen first."""

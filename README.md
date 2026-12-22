@@ -13,17 +13,19 @@ from its first ten days).
 ```
   MKM PremierDraft  (on-color = WB)
 
-   CARD                    CLR  R  MV GIHWR   IWD    ALSA  N     CGB   tier
-  -----------------------------------------------------------------------------
-   Enlisted Wurm           WG   U  6  60.6%   +4.9   3.7   5396  B+    🔥bomb  (off)
-   Krosan Tusker           G    C  7  56.5%   +4.1   4.6   4002  C+    excellent  (off)
-  ▸Putrid Warrior          WB   C  2  55.5%   +0.0   6.8   934   C-    excellent
-   Kuldotha Rebirth        R    C  1  50.0%   -0.6   6.2   856   C     filler  (off)
+   CARD                    CLR  R  MV GIHWR   IWD    ALSA  N       CGB   GRADE
+  -------------------------------------------------------------------------------
+   Enlisted Wurm           WG   U  6  60.6%   +4.9   3.7   5396    B+    A−  (off)
+   Krosan Tusker           G    C  7  56.5%   +4.1   4.6   4002    C+    C+  (off)
+  ▸Putrid Warrior          WB   C  2  55.5%   +0.0   6.8   934     C-    C+
+   Kuldotha Rebirth        R    C  1  50.0%   -0.6   6.2   856     C     D−  (off)
    ...
 ```
 
-`▸` marks cards in your colors and `(off)` marks the rest. Under the table it prints each card's
-cost and rules text.
+`▸` marks cards in your colors and `(off)` marks the rest. `GIHWR` is how often decks win when they
+draw the card. `GRADE` compares that with the average card of the set, the same way as on the
+reference site: A is far above it, C is average, F is far below. `CGB` is a reviewer's grade. Under the
+table it prints each card's cost and rules text.
 
 A card's win rate comes from the decks that played it. A strong payoff card can look great only
 because its own deck wins, so the tool shows the win rate alongside what the card does.

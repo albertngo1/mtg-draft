@@ -1,5 +1,6 @@
 import os, re, glob, json, time, datetime, urllib.request, urllib.parse
 from .config import CACHE, SCRY_CACHE, UA
+from .scale import grade_scale, z_score
 
 # Scryfall cache entry schema version. Bump whenever _scry_rec() starts storing new fields
 # so older thin entries (cached before the change) are treated as cache misses and lazily
@@ -296,16 +297,34 @@ def set_of_cards(ids):
     return hits[0][1]
 
 
+_WIN_STATS = ("ever_drawn_win_rate", "ever_drawn_game_count", "drawn_improvement_win_rate", "win_rate")
+def _with_z(data):
+    """Give every rated card its `z`: how far it sits from this list's average (see scale.py)."""
+    scale = grade_scale([c.get("ever_drawn_win_rate") for c in data])
+    for c in data:
+        c["z"] = z_score(c.get("ever_drawn_win_rate"), scale)
+    return data
 def ratings(set_code, fmt, days, refresh=False):
-    """17Lands dataset with the historical fallback: if the requested format has no win-rate data
-    yet (e.g. a Quick-Draft re-run early in its window, or a junk format), proxy with the set's
-    original PremierDraft over a wide window. Returns (data, ratings_fmt_label)."""
+    """17Lands dataset for one set + format, each rated card with its `z`. 17Lands hides a card's win
+    rate under 500 games, so early in a format's window (a Quick Draft re-run) most cards have none.
+    Those take their win rate from the set's PremierDraft data and are marked `rated_in`; their `z` is
+    measured against that list, so a grade stays comparable. A format with no win rates at all (or a
+    junk format) uses the PremierDraft list whole. Returns (data, ratings_fmt_label)."""
     if set_code == UNKNOWN_SET:
         return [], fmt
-    data = seventeen(set_code, fmt, days, refresh)
-    if any(c.get("ever_drawn_win_rate") for c in data):
+    data = _with_z(seventeen(set_code, fmt, days, refresh))
+    rated = [c for c in data if c.get("ever_drawn_win_rate")]
+    if (data and len(rated) == len(data)) or (rated and fmt == "PremierDraft"):
         return data, fmt
-    proxy = seventeen(set_code, "PremierDraft", max(int(days), 1200), refresh)
-    if any(c.get("ever_drawn_win_rate") for c in proxy):
-        return proxy, "PremierDraft (historical proxy)"
-    return data, fmt
+    try:
+        premier = _with_z(seventeen(set_code, "PremierDraft", max(int(days), 1200), refresh))
+    except RuntimeError:                          # no answer and nothing saved: go with what there is
+        return data, fmt
+    known = {c.get("mtga_id"): c for c in premier if c.get("ever_drawn_win_rate")}
+    if not rated:
+        return (premier, "PremierDraft (historical proxy)") if known else (data, fmt)
+    gaps = [c for c in data if not c.get("ever_drawn_win_rate") and c.get("mtga_id") in known]
+    for c in gaps:
+        p = known[c["mtga_id"]]
+        c.update({k: p.get(k) for k in _WIN_STATS}, z=p["z"], rated_in="PremierDraft")
+    return data, f"{fmt}, {len(gaps)} of {len(data)} cards from PremierDraft" if gaps else fmt

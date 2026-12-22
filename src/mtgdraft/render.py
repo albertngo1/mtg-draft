@@ -3,6 +3,7 @@ from .config import DRAFTS, HERE
 from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .analysis import _castable_in
 from .grades import load_grades_any
+from .scale import grade_letter, grade_scale
 from .logread import _read_mode, infer_colors, pull_pack, settle_set
 
 def print_pool_line(picked):
@@ -79,7 +80,7 @@ def print_draft_summary(state, n_drafts, path):
             line += f" + {c['name']} ({c['color']} " + (f"{c['gih']*100:.1f}%)" if c.get("gih") else "n/a)")
         best = p["offered"][0]                      # flag a clearly-better card left in the pack
         if best["id"] != tk["id"] and best.get("gih") and tk.get("gih") \
-                and best["gih"] - tk["gih"] > 0.03:
+                and best.get("rated_in") == tk.get("rated_in") and best["gih"] - tk["gih"] > 0.03:
             line += f"   ⚠ passed {best['name']} ({best['gih']*100:.1f}%)"
         print(line)
     a = state.get("analysis")
@@ -213,12 +214,6 @@ def print_pool(ids, cfg, noun="picks"):
         n5plus = sum(c for m, c in curve.items() if isinstance(m, int) and m >= 5)
         print(f"\n  CABS check: {ncre} creatures (target 15-18) · {nspell} spells · "
               f"{n5plus} cards at 5+ (cap ~5-6)\n")
-def grade_gih(w):
-    if w is None:
-        return ""
-    w *= 100
-    return ("\U0001f525bomb" if w >= 57 else "excellent" if w >= 54 else
-            "solid" if w >= 52 else "filler" if w >= 50 else "avoid")
 def print_table(ids, cfg, show_text=True):
     data, rfmt = ratings(cfg["set"], cfg["fmt"], cfg["days"], cfg["refresh"])
     by_id = {str(c["mtga_id"]): c for c in data if c.get("mtga_id")}  # identity + stats
@@ -254,28 +249,35 @@ def print_table(ids, cfg, show_text=True):
         col = color if color else "C"
         oncol = _castable_in({"mana": meta.get("mana"), "color": col}, cfg["colors"])
         nm = name.lower()
-        rows.append({"gih": gih or 0, "oncol": oncol, "name": name, "color": col,
+        rows.append({"z": s.get("z") if s else None, "from": s.get("rated_in") if s else None,
+                     "oncol": oncol, "name": name, "color": col,
                      "rarity": rarity, "cmc": meta.get("cmc", "?"), "mana": meta.get("mana", ""),
                      "pt": meta.get("pt", ""), "text": meta.get("text", ""),
                      "g": gih, "iwd": iwd, "alsa": alsa, "n": n,
                      "ds": ds.get(nm)})
-    rows.sort(key=lambda r: r["gih"], reverse=True)
+    rows.sort(key=lambda r: -99 if r["z"] is None else r["z"], reverse=True)   # GIH WR order; unrated last
 
     dsh = f"{ds_label:5}" if ds else ""      # only show a grade column if that source is cached
     proxy = f"  ·  ratings: {rfmt}" if rfmt != cfg["fmt"] else ""
     print(f"\n  {cfg['set']} {cfg['fmt']}  ({len(ids)} cards"
           + (f", on-color = {cfg['colors']}" if on else "") + f"){proxy}\n")
-    print(f"   {'CARD':24}{'CLR':5}{'R':3}{'MV':3}{'GIHWR':8}{'IWD':7}{'ALSA':6}{'N':6}{dsh} tier")
-    print("  " + "-" * (72 + len(dsh)))
+    print(f"   {'CARD':24}{'CLR':5}{'R':3}{'MV':3}{'GIHWR':8}{'IWD':7}{'ALSA':6}{'N':8}{dsh} GRADE")
+    print("  " + "-" * (74 + len(dsh)))
     for r in rows:
         mark = "▸" if (on and r["oncol"]) else " "
-        g = f"{r['g']*100:.1f}%" if r["g"] else "n/a"
+        g = f"{r['g']*100:.1f}%{'*' if r['from'] else ''}" if r["g"] else "n/a"
         i = f"{r['iwd']*100:+.1f}" if r["iwd"] is not None else "n/a"
         a = f"{r['alsa']:.1f}" if r["alsa"] else "n/a"
         dim = "" if (not on or r["oncol"]) else "  (off)"
         dsc = f"{(str(r['ds']) if r['ds'] is not None else '-'):5}" if ds else ""
         print(f"  {mark}{r['name'][:23]:24}{r['color']:5}{r['rarity']:3}"
-              f"{str(r['cmc']):<3}{g:8}{i:7}{a:6}{str(r['n']):6}{dsc} {grade_gih(r['g'])}{dim}")
+              f"{str(r['cmc']):<3}{g:8}{i:7}{a:6}{str(r['n']):8}{dsc} {grade_letter(r['z'])}{dim}")
+    scale = grade_scale([c.get("ever_drawn_win_rate") for c in data if not c.get("rated_in")])
+    if scale and any(r["g"] for r in rows):
+        print(f"\n  GRADE = GIHWR against the average {cfg['set']} card here, {scale[0]*100:.1f}%: "
+              "A is far above, C average, F far below.")
+        if any(r["from"] for r in rows):
+            print(f"  * = its PremierDraft win rate and grade: too few {cfg['fmt']} games yet.")
 
     if cfg["set"] == UNKNOWN_SET:
         print("\n  Couldn't tell which set this is, so there are no win rates. Run it again with the set's\n"
@@ -287,7 +289,7 @@ def print_table(ids, cfg, show_text=True):
             hdr = f"{r['name']} {r['mana']}".strip()
             if r["pt"]:
                 hdr += f"  {r['pt']}"
-            print(f"\n  {mark}{hdr}  [{r['color']} {r['rarity']} · {grade_gih(r['g'])}]")
+            print(f"\n  {mark}{hdr}  [{r['color']} {r['rarity']} · {grade_letter(r['z']) or 'no win rate'}]")
             if r["text"]:
                 for line in _wrap(r["text"], 92):
                     print(f"      {line}")

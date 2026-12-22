@@ -25,12 +25,14 @@ import argparse
 import datetime as dt
 import html
 import json
-import math
 import re
 import shutil
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+from mtgdraft.scale import grade_for, grade_scale   # noqa: E402
 REF_DIR = REPO / "card-reference"
 GUIDE_DIR = REPO / "draft-guides" / "lords-of-limited"
 PRERELEASE_DIR = REPO / "draft-guides" / "prerelease"
@@ -247,40 +249,10 @@ GIH_RE = re.compile(r"GIH\s*<b>([\d.]+)%</b>")
 
 
 # --------------------------------------------------------------------------
-# The grade.  A GIH win rate only means something against its own set (TRK's
-# rated cards average 55.1%, so 56% is average there), so each tile carries a
-# letter for how many standard deviations the card sits from its set's mean:
-# five bands one sigma wide -- A >= +1.5, B >= +0.5, C within +/-0.5, D, and
-# F <= -1.5 -- each split into thirds for the +/-.
+# The grade on each tile: how far the card's GIH win rate sits from its own
+# set's average, as a letter.  The rule is in src/mtgdraft/scale.py, which the
+# draft tool uses too, so a card gets the same letter in both places.
 # --------------------------------------------------------------------------
-
-def grade_scale(values: list) -> tuple[float, float, int] | None:
-    xs = [v for v in values if isinstance(v, (int, float))]
-    if len(xs) < 2:
-        return None
-    mean = sum(xs) / len(xs)
-    sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / len(xs))
-    return (mean, sd, len(xs)) if sd > 0 else None
-
-
-def grade_for(gih: float | None, scale) -> tuple[str, str, float] | None:
-    """(letter, tier, z) for a GIH win rate, or None when there is no rate."""
-    if gih is None or scale is None:
-        return None
-    z = (gih - scale[0]) / scale[1]
-    if z >= 1.5:
-        tier, lo = "A", 1.5
-    elif z >= 0.5:
-        tier, lo = "B", 0.5
-    elif z > -0.5:
-        tier, lo = "C", -0.5
-    elif z > -1.5:
-        tier, lo = "D", -1.5
-    else:
-        return ("F", "f", z)
-    third = max(0, min(2, math.floor((z - lo) * 3 + 1e-9)))
-    return (tier + ("\u2212", "", "+")[third], tier.lower(), z)
-
 
 def tile_gih(cell: str) -> float | None:
     m = GIH_RE.search(cell)

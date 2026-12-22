@@ -136,7 +136,8 @@ class DeployTests(unittest.TestCase):
         workflow = (REPO / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
         triggers = workflow.split("workflow_dispatch")[0]
         for source in ("card-reference/*-card-reference.md", "card-reference/site/**",
-                       "card-reference/build_site.py", "draft-guides/prerelease/**"):
+                       "card-reference/build_site.py", "draft-guides/prerelease/**",
+                       "src/mtgdraft/scale.py"):
             self.assertIn("- '%s'" % source, triggers)
 
     def test_the_prerelease_manifest_matches_its_files(self):

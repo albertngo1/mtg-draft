@@ -114,7 +114,7 @@ python3 src/mtg-draft.py draft            # (see "Reconstructed draft history" b
 ```
 
 Output: a table sorted by GIH WR (on-color cards per `--colors` marked `▸`, off-color tagged
-`(off)`; columns `CARD CLR R MV GIHWR IWD ALSA N tier`), **followed by a "what each card does"
+`(off)`; columns `CARD CLR R MV GIHWR IWD ALSA N GRADE`), **followed by a "what each card does"
 section** with mana cost, P/T, and oracle text — so picks are judged on fit, not just raw stats.
 Use `--brief` for the table only. `--colors` is optional — for `pull`/`pool`/`watch` it's
 auto-detected from the colored pips in the cards you've already taken.
@@ -135,8 +135,9 @@ from that event name** — `--set` is only needed for `warm`/`rank`, or to overr
 format slot is adopted only when it's a real 17Lands format (special events like Midweek Magic put
 other tokens there). If the format has **no win-rate data yet** (e.g. a Quick-Draft re-run early in
 its window), the ranked table and the draft store automatically fall back to the set's original
-**PremierDraft data over a wide historical window** — noted in the table header and in the store's
-`ratings_fmt`.
+**PremierDraft data over a wide historical window**. If only some cards are missing one (17Lands hides
+a win rate under 500 games), just those take theirs from PremierDraft, marked `*` in the table and
+`rated_in` in the store. The table header and the store's `ratings_fmt` say which.
 
 ## Flags / config
 
@@ -267,7 +268,11 @@ Paths resolve relative to the repo root regardless of where you invoke from, so
 After `warm`, a `pull`/`rank` for that set makes **zero** network round-trips until the 24h
 17Lands cache expires.
 
-**GIH WR rough guide:** 57%+ bomb · 54–57% excellent · 52–54% solid · 50–52% filler · <50% avoid.
+**GRADE** compares a card's GIH WR with the average rated card of the same set and format: A is 1.5
+standard deviations above or more, B 0.5 above, C average, D 0.5 below, F 1.5 below, and +/− the top
+and bottom third of a band. The rule lives in `src/mtgdraft/scale.py` and the card reference site uses
+it too. A fixed percentage doesn't work: the average is about 55% in Premier Draft, 57% in Quick Draft
+and 62% in best-of-three. A "premium" in the `OPEN` / `PASSED` lines is a card graded B− or better.
 Use **ALSA** (Average Last Seen At) as a tiebreaker — a low ALSA means the card won't wheel, so
 take it now.
 

@@ -16,7 +16,8 @@ SRC = os.path.join(HERE, "src")
 DATA = os.path.join(HERE, "data")
 sys.path.insert(0, SRC)
 from mtgdraft.grades import load_grades_any
-from mtgdraft.analysis import COLOR_NAMES, _castable_in
+from mtgdraft.analysis import COLOR_NAMES, _castable_in, is_premium
+from mtgdraft.scale import grade_letter
 
 def _ai_default():
     """AI takes default ON: MTG_REPLAY_AI overrides (1/0), else on when an auth token is present."""
@@ -168,7 +169,7 @@ def build_note(p, prev):
         note.append(f"Second card: **{c['name']}** ({pct(g(c))}, {c.get('color')}).")
 
     # passed an on-color premium (skip in pack 1 early — colors aren't locked, so "on-color" is moot)
-    if not early and best_on and best_on["id"] != best["id"] and g(best_on) and g(best_on) >= 0.55:
+    if not early and best_on and best_on["id"] != best["id"] and is_premium(best_on):
         note.append(f"On-color premium also in the pack: {best_on['name']} ({pct(g(best_on))}).")
 
     # inflation caveat on the headline card, straight from the data store (the Snarl Song trap)
@@ -224,7 +225,8 @@ out = []
 a = draft.get("analysis", {})
 out.append(f"# Draft Replay — {draft.get('set')} {draft.get('fmt')}\n")
 out.append(f"*Ratings source: {draft.get('ratings_fmt', draft.get('fmt'))}. "
-           f"Grade column: {glabel or 'none'}. Reconstructed from `{os.path.relpath(PATH, HERE)}` — "
+           f"The letter after a GIH win rate compares it with the set's average card (C); * = from "
+           f"another format. Reviewer grade column: {glabel or 'none'}. Reconstructed from `{os.path.relpath(PATH, HERE)}` — "
            f"all numbers/text are from the captured data, narration is post-hoc.*\n")
 out.append(f"**Final deck: {COLORS or '—'}** · lean: {' · '.join(a.get('archetype_lean', []) or ['—'])}\n")
 c = a.get("counts", {})
@@ -266,7 +268,7 @@ for p in draft["picks"]:
         tags = ", ".join(cc.get("tags", []) or [])
         if cc.get("inflation"): tags = "⚠infl · " + tags
         out.append(f"| {mark(cc, took, colors_at)} | {cc['name']} | {cc.get('color') or 'C'} "
-                   f"| {pct(g(cc))} | {iwd} | {alsa} | {grade_of(cc)} | {tags} |")
+                   f"| {pct(g(cc))}{'*' if cc.get('rated_in') else ''} {grade_letter(cc.get('z'))} | {iwd} | {alsa} | {grade_of(cc)} | {tags} |")
     hidden = len(p["offered"]) - len(rows)
     if hidden > 0:
         out.append(f"| | _+{hidden} more_ | | | | | | |")

@@ -18,7 +18,7 @@ python3 src/mtg-draft.py cards --set <SET> > data/cache/cards_<SET>.ndjson   # w
 ```
 
 **Build the `cards` NDJSON once, then grep the pack's IDs out of it per pick.** It's one JSON record
-*per line* — `id, name, color, cmc, pt, type, grade, gih, gp, pr, alsa, iwd, n, text, guide, inflation`
+*per line* — `id, name, color, cmc, pt, type, grade, vs_set, gih, gp, pr, alsa, iwd, n, text, guide, inflation`
 (where **gp** = Games Played win rate and **pr** = play rate, the % of decks that maindeck it) —
 i.e. every card's stats AND oracle text AND **expert guide note AND inflation flag** (the last two
 the live `pull` table does *not* print inline). It's all *static* for the draft, so it never needs
@@ -144,9 +144,10 @@ left / signaling to my left"** view — never as the openness read for your own 
 `running.premiums_passed_readable` / **`running.premiums_seen_readable`** (e.g. `"28 green, 27 red,
 14 blue"`) and `analysis.open_color_readable` (the seen-late open-lane line) — **always present
 these in plain English ("28 green premiums seen"), never as `G28 R27` shorthand.** The raw `*_by_color` maps and per-entry `color_name`
-are still there if you need the numbers. For re-run/rotated sets with no live win-rate data yet,
-**both the store AND the live `pull`/`rank` table** auto-proxy the set's original PremierDraft
-ratings over a wide historical window (noted in `ratings_fmt` and in the table header).
+are still there if you need the numbers. For re-run/rotated sets with little or no live win-rate data
+yet, **both the store AND the live `pull`/`rank` table** fill each unrated card from the set's
+PremierDraft data (marked `*` in the table and `rated_in` in the store; graded against Premier's own
+average; noted in `ratings_fmt` and in the table header).
 
 Then, on the current pack, you:
 
@@ -328,8 +329,12 @@ format where the conditioning is benign.**
   full treatment: card text, guide note, grade, ALSA/IWD, the argument. Don't write an essay for a
   blowout pick. Pushback only fires when a pick is questioned.
 
-GIH WR reference bands (for the *tiebreaker* read only): **57%+ bomb · 54–57% excellent · 52–54%
-solid · 50–52% filler · <50% avoid.** Treat these as a sanity check on the guide, not a pick order.
+GIH WR bands (for the *tiebreaker* read only): read the **GRADE** column (`vs_set` in the `cards`
+file), never a fixed percentage. It is a letter for how far the card's GIH WR sits from the average
+rated card of the same set and format: **A** +1.5σ and up · **B** +0.5σ (a "premium" in the open-color
+lines) · **C** average · **D** below −0.5σ · **F** −1.5σ and below. The reference site uses the same
+rule. Averages differ a lot (about 55% in Premier, 57% in Quick, 62% in best-of-three), so 57% is a B
+in one place and a D in another. Treat the grade as a sanity check on the guide, not a pick order.
 
 ## Sealed deckbuilding — fitted on trophy decks, not on vibes
 

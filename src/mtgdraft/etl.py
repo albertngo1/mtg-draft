@@ -2,10 +2,11 @@ import sys, os, json, re, hashlib, subprocess
 from .config import DRAFTS, REPLAY, ROOT, STREAM
 from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .grades import load_grades_any, load_guide_notes
-from .analysis import (COLOR_NAMES, PREMIUM_GIH, _REMOVAL_RX, _archetype_lean, _card_tags,
+from .analysis import (COLOR_NAMES, _REMOVAL_RX, _archetype_lean, _card_tags,
                        _castable_in, _changeling, _color_phrase, _deck_needs, _inflation, _kind,
                        _open_color_signal, _premiums_seen_by_color, _tribal_payoff, _tribes,
-                       _tribes_readable, tribal_read, tribal_readable)
+                       _tribes_readable, is_premium, tribal_read, tribal_readable)
+from .scale import grade_letter
 from .logread import (_PREM_NOTIFY_RX, _PREM_PICK_RX, infer_colors, premier_events, settle_set)
 
 def _botdraft_payloads(text):
@@ -146,6 +147,7 @@ def _card_enricher(cfg, ids):
              "types": meta.get("types", []), "subtypes": meta.get("subtypes", []),
              "keywords": meta.get("keywords", []), "loyalty": meta.get("loyalty"),
              "gih": s.get("ever_drawn_win_rate") if s else None,
+             "z": s.get("z") if s else None,                   # GIH against the list's average (scale.py)
              "gp": s.get("win_rate") if s else None,           # Games Played WIN RATE
              "pr": s.get("play_rate") if s else None,          # play rate = % of decks that maindeck it
              "iwd": s.get("drawn_improvement_win_rate") if s else None,
@@ -153,6 +155,8 @@ def _card_enricher(cfg, ids):
              "n": (s.get("ever_drawn_game_count") if s else 0) or 0,
              "ds": ds.get(name.lower()),
              "tags": tags}
+        if s and s.get("rated_in"):                # no win rate in this format yet: from this one
+            c["rated_in"] = s["rated_in"]
         inflation = _inflation(meta, tags)
         if inflation:                              # only present when the GIH is selection-bias-inflated
             c["inflation"] = inflation
@@ -170,8 +174,8 @@ def export_cards(cfg):
     """Lean per-card data for the WHOLE set, emitted once so the coaching agent can load it at
     draft start and resolve each pick's IDs against in-context data — no per-pick oracle-text
     streaming and no second 'let me read the card' fetch. Static during a draft (17Lands/Scryfall/
-    grades/guide don't change), so it caches cleanly. Fields: id,name,color,cmc,pt,type,grade,
-    gih,alsa,iwd,n,text,(guide),(inflation)."""
+    grades/guide don't change), so it caches cleanly. Fields: id,name,color,cmc,pt,type,grade
+    (a reviewer's), vs_set (the letter for its GIH WR), gih,alsa,iwd,n,text,(guide),(inflation)."""
     data, ratings_fmt = ratings(cfg["set"], cfg["fmt"], cfg["days"], cfg["refresh"])
     ids = [str(c["mtga_id"]) for c in data if c.get("mtga_id")]
     card, _ = _card_enricher(cfg, ids)
@@ -186,9 +190,11 @@ def export_cards(cfg):
         rnd = lambda v, p: round(v, p) if isinstance(v, (int, float)) else v
         rec = {"id": c["id"], "name": c["name"], "color": c["color"], "cmc": c["cmc"],
                "pt": meta.get("pt"), "type": c.get("type_line") or c.get("type", ""),
-               "grade": c.get("ds"), "gih": rnd(c["gih"], 4), "gp": rnd(c["gp"], 4),
+               "grade": c.get("ds"), "vs_set": grade_letter(c["z"]), "gih": rnd(c["gih"], 4), "gp": rnd(c["gp"], 4),
                "pr": rnd(c["pr"], 3), "alsa": rnd(c["alsa"], 2), "iwd": rnd(c["iwd"], 3),
                "n": c["n"], "text": (meta.get("text") or "").strip()}
+        if c.get("rated_in"):
+            rec["rated_in"] = c["rated_in"]
         if c.get("guide"):
             rec["guide"] = c["guide"]
         if c.get("inflation"):
@@ -210,7 +216,7 @@ def analyze_pool(pool, picks, colors):
     for p in picks:
         if p["pick"] >= 6:
             for c in p["offered"]:
-                if c.get("gih") and c["gih"] >= PREMIUM_GIH and _castable_in(c, colors):
+                if is_premium(c) and _castable_in(c, colors):
                     signals.append({"pack": p["pack"], "pick": p["pick"],
                                     "name": c["name"], "gih": round(c["gih"], 3)})
     five_plus = sum(n for mv, n in curve.items() if mv >= 5)
@@ -228,7 +234,7 @@ def analyze_pool(pool, picks, colors):
     lean = _archetype_lean(themes, curve, counts)
     tribes = _tribes(pool)                          # creature-subtype counts (Detective tribal etc.)
     tribal = tribal_read(pool, colors)               # coherence: on-color dominant tribe + payoffs fed
-    # open-color read: premium cards (GIH >= 55%) still SEEN late (pick >= 5) by color — taken +
+    # open-color read: premium cards (B- or better) still SEEN late (pick >= 5) by color — taken +
     # passed, NOT just passed. A premium surviving to pick 5+ means the color is underdrafted upstream
     # whether or not you took it; reading off *passed* would be blind to your own drafted colors (you
     # keep the premiums you take, so they'd never count). (Pick 1-4 are too early to mean much.)
@@ -265,7 +271,7 @@ def _running_metrics(taken_cards, passed_cards, seen_cards, scry):
     colors = "".join(sorted((x for x, _ in pips.most_common(2)), key="WUBRG".index))
     passed_by_color = Counter(ch for c in passed_cards
                               for ch in (c.get("color") or "") if ch in "WUBRG")
-    prem_by_color = Counter(ch for c in passed_cards if c.get("gih") and c["gih"] >= PREMIUM_GIH
+    prem_by_color = Counter(ch for c in passed_cards if is_premium(c)
                             for ch in (c.get("color") or "") if ch in "WUBRG")
     # premiums SEEN (taken + passed) by color — the unconfounded openness read (includes your own
     # drafted colors, which premiums_passed_by_color structurally misses).
@@ -289,6 +295,10 @@ def _running_metrics(taken_cards, passed_cards, seen_cards, scry):
             "themes": dict(themes.most_common()),
             "tribes": tribes, "tribes_readable": _tribes_readable(tribes),
             "tribal": tribal, "tribal_readable": tribal_readable(tribal)}
+def _by_grade(c):
+    """Sort key: best first is the same order as GIH WR, but also holds when some cards are rated in
+    another format. Unrated cards come last."""
+    return -99 if c["z"] is None else c["z"]
 def enrich_draft(cfg, draft):
     """Resolve every id in a reconstructed draft to names+ratings; offered lists sorted by GIH WR.
     Each pick carries (a) a cumulative `running` deck-state and (b) `wheel` flags on offered cards
@@ -303,8 +313,8 @@ def enrich_draft(cfg, draft):
         prev = offered_ids.get((p["pack"], p["pick"] - 8), set())   # same pack, one lap earlier
         mine = _took(p)
         offered = [dict(card(i), taken=(i in mine), wheel=(i in prev)) for i in p["offered"]]
-        offered.sort(key=lambda c: c["gih"] or 0, reverse=True)
-        took = sorted((card(i) for i in mine), key=lambda c: c["gih"] or 0, reverse=True)
+        offered.sort(key=_by_grade, reverse=True)
+        took = sorted((card(i) for i in mine), key=_by_grade, reverse=True)
         tk = took[0] if took else None              # Pick-Two: the better card leads, `also_taken` = the other
         if tk:                                      # only a MADE pick passes cards — the pending
             taken_sofar = taken_sofar + took        # pack's cards aren't "passed" while deciding.
