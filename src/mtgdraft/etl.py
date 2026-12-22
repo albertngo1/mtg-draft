@@ -1,12 +1,12 @@
 import sys, os, json, re, hashlib, subprocess
 from .config import DRAFTS, REPLAY, ROOT, STREAM
-from .sources import load_scry, ratings, resolve_ids, stale_ids
+from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .grades import load_grades_any, load_guide_notes
 from .analysis import (COLOR_NAMES, PREMIUM_GIH, _REMOVAL_RX, _archetype_lean, _card_tags,
                        _changeling, _color_phrase, _deck_needs, _inflation, _kind,
                        _open_color_signal, _premiums_seen_by_color, _tribal_payoff, _tribes,
                        _tribes_readable, tribal_read, tribal_readable)
-from .logread import apply_event, infer_colors
+from .logread import (_PREM_NOTIFY_RX, _PREM_PICK_RX, infer_colors, premier_events, settle_set)
 
 def _botdraft_payloads(text):
     """Pull every BotDraft DraftPack payload out of the raw stream, in log order."""
@@ -34,29 +34,18 @@ def _botdraft_payloads(text):
                  "EventName": ev.group(1) if ev else ""}
         out.append((p, ln))                            # keep the raw line for per-draft raw.log slicing
     return out
-_PREM_NOTIFY_RX = re.compile(
-    r'"draftId":"([0-9a-f-]+)","SelfPick":(\d+),"SelfPack":(\d+),"PackCards":"([0-9,]+)"')
-_PREM_PICK_RX = re.compile(
-    r'MakePick .*?\\"DraftId\\":\\"([0-9a-f-]+)\\",\\"GrpIds\\":\[(\d+)\],\\"Pack\\":(\d+),\\"Pick\\":(\d+)')
-# Event-join/course line: draft-style EventName (plain or escaped) + the draftId as a bare UUID.
-_PREM_EVENT_RX = re.compile(r'EventName\\?":\\?"([A-Za-z]+Draft[A-Za-z0-9_]*)')
-_UUID_RX = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+def _took(pick):
+    """Every card id taken at one pick: none, one, or two (Pick-Two)."""
+    return [i for i in [pick["taken"], *pick.get("also", [])] if i]
 def _premier_segments(text):
     """Premier / human drafts log packs as `Draft.Notify` with a `PackCards` CSV (NOT the BotDraft
     `DraftPack` array), and picks as `MakePick` with `GrpIds`, both keyed by `draftId`. `SelfPack`,
     `SelfPick` and MakePick `Pick` are all 1-INDEXED and equal (SelfPick:1 == P1P1). SOS packs hold
     14 cards, so a pick at SelfPick:N has 15-N cards and a complete draft is 3*14 = 42 picks (no
-    missing P1P1). Reconstruct the SAME normalized {event, picks, pool, raw} shape
+    missing P1P1). A Pick-Two draft takes two cards per pack: 7 picks a pack, 42 cards, and each pick
+    lists its second card in `also`. Reconstruct the SAME normalized {event, picks, pool, raw} shape
     `reconstruct_drafts` emits so the rest of the pipeline (enrich/analyze/replay) is format-agnostic."""
-    # Draft.Notify carries no EventName, so set/fmt come from the event-join/course line — which
-    # holds the draft-style InternalEventName AND the draftId (as a UUID) on the same line. Map
-    # draftId -> event so each Premier draft auto-detects its set (else it falls back to default).
-    did_event = {}
-    for ln in text.splitlines():
-        ev = _PREM_EVENT_RX.search(ln)
-        if ev:
-            for u in _UUID_RX.findall(ln):
-                did_event.setdefault(u, ev.group(1))
+    did_event = premier_events(text)               # Draft.Notify itself names no event
     order, offers, takes, raws = [], {}, {}, {}
     for ln in text.splitlines():
         if "Draft.Notify" in ln and "PackCards" in ln:
@@ -66,22 +55,23 @@ def _premier_segments(text):
                 offers.setdefault(did, {})[(int(spack), int(spick))] = re.findall(r"\d{5,7}", cards)
                 raws[did].append(ln)
         elif "MakePick" in ln and "GrpIds" in ln:
-            for did, gid, pack, pk in _PREM_PICK_RX.findall(ln):
+            for did, gids, pack, pk in _PREM_PICK_RX.findall(ln):
                 if did not in raws:
                     raws[did] = []; order.append(did)
-                takes.setdefault(did, {})[(int(pack), int(pk))] = gid
+                takes.setdefault(did, {})[(int(pack), int(pk))] = re.findall(r"\d+", gids)
                 raws[did].append(ln)
     drafts = []
     for did in order:
         off = offers.get(did)
         if not off:                                    # MakePick-only id with no captured packs
             continue
-        tk = takes.get(did, {})
-        picks = [{"pack": spack, "pick": spick, "offered": off[(spack, spick)],
-                  "taken": tk.get((spack, spick))}
-                 for (spack, spick) in sorted(off)]
+        picks = []
+        for spack, spick in sorted(off):
+            tk = takes.get(did, {}).get((spack, spick)) or [None]
+            picks.append({"pack": spack, "pick": spick, "offered": off[(spack, spick)],
+                          "taken": tk[0], **({"also": tk[1:]} if tk[1:] else {})})
         drafts.append({"event": did_event.get(did, ""), "picks": picks,
-                       "pool": [p["taken"] for p in picks if p["taken"]],
+                       "pool": [i for p in picks for i in _took(p)],
                        "raw": "\n".join(raws.get(did, []))})
     return drafts
 def reconstruct_drafts(text):
@@ -306,7 +296,7 @@ def enrich_draft(cfg, draft):
     """Resolve every id in a reconstructed draft to names+ratings; offered lists sorted by GIH WR.
     Each pick carries (a) a cumulative `running` deck-state and (b) `wheel` flags on offered cards
     that came back around (seen 8 picks earlier in the same pack). Adds a final `analysis` block."""
-    pool_ids = [p["taken"] for p in draft["picks"] if p["taken"]]  # the deck = every card taken
+    pool_ids = [i for p in draft["picks"] for i in _took(p)]       # the deck = every card taken
     ids = {i for p in draft["picks"] for i in p["offered"]} | set(pool_ids)
     card, ratings_fmt = _card_enricher(cfg, ids)
     offered_ids = {(p["pack"], p["pick"]): set(p["offered"]) for p in draft["picks"]}
@@ -314,17 +304,20 @@ def enrich_draft(cfg, draft):
     picks, taken_sofar, passed_sofar, seen_sofar = [], [], [], []
     for p in draft["picks"]:
         prev = offered_ids.get((p["pack"], p["pick"] - 8), set())   # same pack, one lap earlier
-        offered = [dict(card(i), taken=(i == p["taken"]), wheel=(i in prev)) for i in p["offered"]]
+        mine = _took(p)
+        offered = [dict(card(i), taken=(i in mine), wheel=(i in prev)) for i in p["offered"]]
         offered.sort(key=lambda c: c["gih"] or 0, reverse=True)
-        tk = card(p["taken"]) if p["taken"] else None
+        took = sorted((card(i) for i in mine), key=lambda c: c["gih"] or 0, reverse=True)
+        tk = took[0] if took else None              # Pick-Two: the better card leads, `also_taken` = the other
         if tk:                                      # only a MADE pick passes cards — the pending
-            taken_sofar = taken_sofar + [tk]        # pack's cards aren't "passed" while deciding.
+            taken_sofar = taken_sofar + took        # pack's cards aren't "passed" while deciding.
             # NB: wheel laps re-add the same physical cards — intended, it overweights colors the
             # table keeps passing (which is exactly the open-lane signal being read).
             passed_sofar = passed_sofar + [c for c in offered if not c["taken"]]
             seen_sofar = seen_sofar + offered       # SEEN = taken + passed: the whole offered pack,
             # including the card you took — the unconfounded supply behind premiums_seen_by_color.
         picks.append({"pack": p["pack"], "pick": p["pick"], "taken": tk,
+                      **({"also_taken": took[1:]} if took[1:] else {}),
                       "running": _running_metrics(taken_sofar, passed_sofar, seen_sofar, scry),
                       "offered": offered})
     pool = [card(i) for i in pool_ids]
@@ -372,21 +365,21 @@ def _bundle_parts(name):
         return (name, None, None)
     return (parts[0], "_".join(parts[1:-1]) or None, parts[-1])
 def _find_bundle(set_code, fp):
-    """Path of an existing bundle folder for this set+fingerprint (any date), or None. Lets a re-run
-    reuse the prior bundle (and its raw.log mtime) instead of minting a new dated folder."""
+    """Path of an existing bundle folder for this fingerprint (any date), or None. Lets a re-run
+    reuse the prior bundle (and its raw.log mtime) instead of minting a new dated folder. A folder
+    filed under another set still counts (it is the same draft, labelled before its set was known);
+    one already under `set_code` wins."""
     try:
-        names = os.listdir(DRAFTS)
+        names = sorted(os.listdir(DRAFTS))
     except FileNotFoundError:
         return None
-    for name in names:
-        s, _date, f = _bundle_parts(name)
-        if s == set_code and f == fp and os.path.isdir(os.path.join(DRAFTS, name)):
-            return os.path.join(DRAFTS, name)
-    return None
+    found = [n for n in names if _bundle_parts(n)[2] == fp and os.path.isdir(os.path.join(DRAFTS, n))]
+    found.sort(key=lambda n: _bundle_parts(n)[0] != set_code)
+    return os.path.join(DRAFTS, found[0]) if found else None
 def _draft_cfg(cfg, draft):
-    """Per-draft copy of cfg with set/fmt auto-detected from this draft's EventName."""
-    dcfg = dict(cfg)
-    apply_event(dcfg, draft.get("event", ""))       # "QuickDraft_MKM_20260608" -> fmt, set
+    """Per-draft copy of cfg with set/fmt auto-detected from this draft's EventName, or its cards."""
+    dcfg = dict(cfg)                                # "QuickDraft_MKM_20260608" -> fmt, set
+    settle_set(dcfg, draft.get("event", ""), [i for p in draft["picks"] for i in p["offered"]])
     return dcfg
 def _is_complete(picks):
     """Has this draft finished? True once the final pack has been drafted to its last pick — i.e.
@@ -480,27 +473,6 @@ def refresh_current(cfg):
             best[fp] = d
     drafts = [best[fp] for fp in order]
     os.makedirs(DRAFTS, exist_ok=True)
-    # Precompute each draft's deterministic bundle metadata (set/fingerprint/date). The date is
-    # parsed from the EventName (raw.log mtime fallback for malformed dates), so it — NOT list
-    # position — is the right key for "which draft is most recent." reconstruct_drafts returns ALL
-    # Quick (BotDraft) drafts before ALL Premier segments, so an old Premier re-dump always lands
-    # last; choosing latest by position would then mirror that stale draft into current.json.
-    # Pick the chronologically newest instead (tiebreak: later stream position wins on equal dates).
-    meta = []
-    for d in drafts:
-        dcfg = _draft_cfg(cfg, d)
-        fp = _draft_fingerprint(d)
-        existing = _find_bundle(dcfg["set"], fp)
-        # Date is deterministic: REUSE the existing bundle's own folder-embedded date once written
-        # (it never changes), so a reprocess can't re-date the same draft into a second folder.
-        # Only compute fresh on first creation — clean 8-digit EventName date, else today() (the
-        # capture-day, since live drafts are bundled the day they happen; MKM's malformed 7-digit
-        # date can't be parsed). raw.log mtime is a poor key (rewritten every refresh), so it's gone.
-        if existing:
-            date = _bundle_parts(os.path.basename(existing))[1] or _draft_date(d)
-        else:
-            date = _draft_date(d)
-        meta.append((dcfg, fp, date))
     # "Latest" = the draft whose bytes sit LAST in the live stream (the actively-drafted one is always
     # at the tail). This is TRUE physical recency, robust where the older keys fail: the EventName date
     # ties across every same-day Quick draft (so position decided — fragile), and a bundle's frozen
@@ -515,24 +487,55 @@ def refresh_current(cfg):
         return text.rfind(anchor) if anchor else -1
     ends = [_end_off(d) for d in drafts]
     latest_idx = max(range(len(drafts)), key=lambda i: (ends[i], i)) if drafts else -1
+    # Precompute each draft's deterministic bundle metadata (set/fingerprint/date). The date is
+    # parsed from the EventName (raw.log mtime fallback for malformed dates), so it — NOT list
+    # position — is the right key for "which draft is most recent." reconstruct_drafts returns ALL
+    # Quick (BotDraft) drafts before ALL Premier segments, so an old Premier re-dump always lands
+    # last; choosing latest by position would then mirror that stale draft into current.json.
+    # Pick the chronologically newest instead (tiebreak: later stream position wins on equal dates).
+    meta = []
+    for idx, d in enumerate(drafts):
+        # --set / --fmt / --colors are about the draft on screen, never about older ones in the stream
+        dcfg = _draft_cfg(cfg if idx == latest_idx else
+                          {**cfg, "set_explicit": False, "fmt_explicit": False, "colors_explicit": False}, d)
+        fp = _draft_fingerprint(d)
+        existing = _find_bundle(dcfg["set"], fp)
+        # Date is deterministic: REUSE the existing bundle's own folder-embedded date once written
+        # (it never changes), so a reprocess can't re-date the same draft into a second folder.
+        # Only compute fresh on first creation — clean 8-digit EventName date, else today() (the
+        # capture-day, since live drafts are bundled the day they happen; MKM's malformed 7-digit
+        # date can't be parsed). raw.log mtime is a poor key (rewritten every refresh), so it's gone.
+        if existing:
+            old_set, date, _fp = _bundle_parts(os.path.basename(existing))
+            if dcfg["set"] == UNKNOWN_SET:
+                dcfg["set"] = old_set
+        folder = os.path.join(DRAFTS, f"{dcfg['set']}_{(existing and date) or _draft_date(d)}_{fp}")
+        relabelled = bool(existing) and existing != folder
+        if relabelled:                              # same draft, better label: move it, don't copy it
+            try:
+                os.rename(existing, folder)
+            except OSError:
+                pass
+        meta.append((dcfg, fp, folder, relabelled))
     latest = None
     for idx, d in enumerate(drafts):
         is_latest = idx == latest_idx
-        dcfg, fp, date = meta[idx]
         # Bundle name carries the draft's date (deterministic; see _draft_date) so it sorts/reads
         # chronologically while staying the idempotency key.
-        folder = os.path.join(DRAFTS, f"{dcfg['set']}_{date}_{fp}")
+        dcfg, fp, folder, relabelled = meta[idx]
         draft_json = os.path.join(folder, "draft.json")
         if not is_latest and os.path.exists(draft_json):
             # Skip re-bundling an already-written draft ONLY when it can't have grown. A bundle
             # first written early (e.g. 1 pick) and later treated as "not latest" would otherwise
-            # stay frozen; re-enrich it when this pass reconstructed MORE picks.
+            # stay frozen; re-enrich it when this pass reconstructed MORE picks or more taken cards
+            # (the last pick of a draft can arrive together with the next draft's first pack).
             try:
                 with open(draft_json) as jf:
-                    stored_n = json.load(jf).get("n_picks", 0)
+                    old = json.load(jf)
+                stored = (old.get("set"), old.get("n_picks", 0), len(old.get("pool") or []))
             except Exception:
-                stored_n = 0
-            if stored_n >= len(d.get("picks") or []):
+                stored = (None, 0, 0)
+            if stored[0] == dcfg["set"] and stored[1] >= len(d["picks"]) and stored[2] >= len(d["pool"]):
                 continue                            # already bundled at full length; won't change
         os.makedirs(folder, exist_ok=True)
         raw = d.pop("raw", "")                       # keep raw out of the enriched JSON
@@ -551,7 +554,8 @@ def refresh_current(cfg):
         # produced an AI-less replay, so a missed run self-heals instead of locking in forever. To
         # force a re-render after a code change, run src/replay.py on the bundle by hand.
         replay_md = os.path.join(folder, "replay.md")
-        if ((not is_latest) or _is_complete(state["picks"])) and _needs_replay(folder, replay_md):
+        if ((not is_latest) or _is_complete(state["picks"])) \
+                and (relabelled or _needs_replay(folder, replay_md)):
             _make_replay(draft_json, replay_md)
         if is_latest:
             cur_path = os.path.join(DRAFTS, "current.json")

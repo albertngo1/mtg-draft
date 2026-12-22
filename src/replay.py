@@ -80,8 +80,12 @@ def image_of(c):
     Renders as a floated thumbnail next to each pick block — degrades cleanly to no-image."""
     return (scry.get(str(c["id"]), {}).get("image_url", "") or "").strip()
 
-def mark(c, taken_id, colors):
-    if c["id"] == taken_id: return "✅"
+def mine(p):
+    """The cards taken at one pick: none, one, or two in a Pick-Two draft."""
+    return ([p["taken"]] if p.get("taken") else []) + (p.get("also_taken") or [])
+
+def mark(c, taken_ids, colors):
+    if c["id"] in taken_ids: return "✅"
     return "▸" if oncolor(c, colors) else " "
 
 def needs_read(run):
@@ -110,7 +114,9 @@ def build_note(p, prev):
     if not tk:
         return "_(current pack — no pick recorded)_"
     best = off[0]                                                 # offered is pre-sorted by GIH desc
-    on_off = [c for c in off if c["id"] != tk["id"] and oncolor(c, colors)]
+    ids = {c["id"] for c in mine(p)}
+    left = [c for c in off if c["id"] not in ids]                 # what the pick left behind
+    on_off = [c for c in left if oncolor(c, colors)]
     best_on = on_off[0] if on_off else None
     note = []
     early = p["pack"] == 1 and p["pick"] <= 5
@@ -128,7 +134,7 @@ def build_note(p, prev):
     color_tag = "on-color" if tk_on else f"{tk.get('color')}, off your {colors or 'colors'}"
 
     if tk["id"] == best["id"]:
-        nxt = (g(best) - g(off[1])) if len(off) > 1 and g(best) and g(off[1]) else None
+        nxt = (g(best) - g(left[0])) if left and g(best) and g(left[0]) else None
         lead = f"**Pick: {tk['name']}** ({pct(g(tk))}). Best card in the pack"
         lead += f", {nxt*100:.1f}% clear of the next — easy." if nxt and nxt > 0.03 else " — took it."
         note.append(lead)
@@ -161,6 +167,9 @@ def build_note(p, prev):
     else:
         note.append(f"**Pick: {tk['name']}** ({pct(g(tk))}, {color_tag} · {tk_tags}) over "
                     f"**{best['name']}** ({pct(g(best))}) — close; defensible on fit/curve.")
+
+    for c in p.get("also_taken") or []:                           # Pick-Two: two cards per pack
+        note.append(f"Second card: **{c['name']}** ({pct(g(c))}, {c.get('color')}).")
 
     # passed an on-color premium (skip in pack 1 early — colors aren't locked, so "on-color" is moot)
     if not early and best_on and best_on["id"] != best["id"] and g(best_on) and g(best_on) >= 0.55:
@@ -242,7 +251,7 @@ for p in draft["picks"]:
         last_pack = p["pack"]
     tk = p["taken"]
     colors_at = (prev_run or {}).get("colors", "") or ""         # colors committed going into this pick
-    out.append(f"\n### P{p['pack']}P{p['pick']}" + (f" — took {tk['name']}" if tk else "") + "\n")
+    out.append(f"\n### P{p['pack']}P{p['pick']}" + (f" — took {' + '.join(c['name'] for c in mine(p))}" if tk else "") + "\n")
     # Float the taken-card image to the right of the pick block so the table flows next to it.
     # Falls back silently when the cache predates v3 (no `image_url`) — no image, no error.
     if tk:
@@ -251,10 +260,8 @@ for p in draft["picks"]:
             out.append(f'<img src="{img}" alt="{tk["name"]}" width="220" align="right">\n')
     # table of the pack (top cards) — always include the card actually taken, even if it ranks low
     rows = p["offered"][:8]
-    if tk and not any(cc["id"] == tk["id"] for cc in rows):
-        taken_card = next((cc for cc in p["offered"] if cc["id"] == tk["id"]), None)
-        if taken_card:
-            rows = rows + [taken_card]
+    took = {c["id"] for c in mine(p)}
+    rows = rows + [cc for cc in p["offered"][8:] if cc["id"] in took]
     out.append(f"| | Card | Clr | GIH | IWD | ALSA | {glabel or 'Grade'} | Tags |")
     out.append("|---|---|---|---|---|---|---|---|")
     for cc in rows:
@@ -262,7 +269,7 @@ for p in draft["picks"]:
         alsa = f"{cc['alsa']:.1f}" if cc.get("alsa") else "—"
         tags = ", ".join(cc.get("tags", []) or [])
         if cc.get("inflation"): tags = "⚠infl · " + tags
-        out.append(f"| {mark(cc, tk['id'] if tk else None, colors_at)} | {cc['name']} | {cc.get('color') or 'C'} "
+        out.append(f"| {mark(cc, took, colors_at)} | {cc['name']} | {cc.get('color') or 'C'} "
                    f"| {pct(g(cc))} | {iwd} | {alsa} | {grade_of(cc)} | {tags} |")
     hidden = len(p["offered"]) - len(rows)
     if hidden > 0:
@@ -273,10 +280,10 @@ for p in draft["picks"]:
     if take:
         out.append(f"\n🤖 **Take:** {take}")
     # what the taken card does
-    if tk:
-        t = text_of(tk)
+    for c in mine(p):
+        t = text_of(c)
         if t:
-            out.append(f"\n> **{tk['name']}** — {t[:280]}")
+            out.append(f"\n> **{c['name']}** — {t[:280]}")
     prev_run = p.get("running") or prev_run                      # carry forward for the next pick's audit
 
 # ---- footer: running signal at end of each pack ----

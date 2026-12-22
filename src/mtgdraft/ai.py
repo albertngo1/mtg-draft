@@ -162,6 +162,7 @@ def pick_takes(draft, top=6):
                               "needs": run.get("needs_readable") or run.get("needs", []),
                               "premiums_passed": run.get("premiums_passed_readable", "")},
             "took": _slim(_enrich(tk)) if tk else None,
+            **({"also_took": [_slim(_enrich(c)) for c in p["also_taken"]]} if p.get("also_taken") else {}),
             "options": [_slim(_enrich(c)) for c in p.get("offered", [])[:top]],
         })
         prev = p.get("running") or prev
@@ -211,7 +212,8 @@ def draft_summary(draft):
         if out.get("pt") is None and meta.get("pt"):
             out = {**out, "pt": meta["pt"]}
         return out
-    picks = [{"pick": f"P{p['pack']}P{p['pick']}", "took": (p["taken"]["name"] if p.get("taken") else None)}
+    picks = [{"pick": f"P{p['pack']}P{p['pick']}", "took": (" + ".join(c["name"] for c in [p["taken"], *p.get("also_taken", [])])
+                                                        if p.get("taken") else None)}
              for p in draft.get("picks", [])]
     names = Counter(c["name"] for c in draft.get("pool", []))
     seen, pool = set(), []

@@ -1,0 +1,9 @@
+[UnityCrossThreadLogger]==> EventJoin {"id":"aaaaaaaa-0000-4000-8000-000000000001","request":"{\"EventName\":\"PremierDraft_FRA_20260929\",\"EntryCurrencyType\":\"None\",\"EntryCurrencyPaid\":0,\"CustomTokenId\":null}"}
+[UnityCrossThreadLogger]Draft.Notify {"draftId":"aaaaaaaa-0000-4000-8000-000000000002","SelfPick":1,"SelfPack":1,"PackCards":"106407,106285,106268,106329,106229,106433,106350,106260,106328,106348,106444,106493,106464,106428"}
+[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {"id":"aaaaaaaa-0000-4000-8000-000000000003","request":"{\"DraftId\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"GrpIds\":[106348],\"Pack\":1,\"Pick\":1}"}
+[UnityCrossThreadLogger]Draft.Notify {"draftId":"aaaaaaaa-0000-4000-8000-000000000002","SelfPick":2,"SelfPack":1,"PackCards":"106231,106349,106397,106360,106311,106290,106338,106243,106379,106351,106491,106443,106427"}
+[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {"id":"aaaaaaaa-0000-4000-8000-000000000004","request":"{\"DraftId\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"GrpIds\":[106351],\"Pack\":1,\"Pick\":2}"}
+[UnityCrossThreadLogger]Draft.Notify {"draftId":"aaaaaaaa-0000-4000-8000-000000000002","SelfPick":3,"SelfPack":1,"PackCards":"106303,106399,106299,106355,106338,106250,106297,106510,106413,106491,106480,106429"}
+[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {"id":"aaaaaaaa-0000-4000-8000-000000000005","request":"{\"DraftId\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"GrpIds\":[106510],\"Pack\":1,\"Pick\":3}"}
+[UnityCrossThreadLogger]Draft.Notify {"draftId":"aaaaaaaa-0000-4000-8000-000000000002","SelfPick":4,"SelfPack":1,"PackCards":"106306,106411,106285,106394,106298,106332,106247,106260,106455,106460,106531"}
+[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {"id":"aaaaaaaa-0000-4000-8000-000000000006","request":"{\"DraftId\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"GrpIds\":[106247],\"Pack\":1,\"Pick\":4}"}

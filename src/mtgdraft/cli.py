@@ -2,7 +2,7 @@ __doc__ = 'MTGA live draft coach — resolve a pack\'s Arena card IDs to a ranke
 import sys, os, re, json
 from .config import CAP_MB_DEFAULT, DEFAULTS, HERE, STREAM
 from .sources import resolve_ids, warm_set
-from .logread import apply_event, infer_colors, pull_pack, pull_picked, pull_sealed
+from .logread import infer_colors, pull_pack, pull_picked, pull_sealed, settle_set
 from .capture import capture_status, ensure_capture, stop_capture, tail_follow
 from .etl import refresh_current, export_cards
 from .render import print_deck_state, print_draft_summary, print_pool, print_pool_line, print_table, watch
@@ -97,13 +97,13 @@ def main():
             print("\n  stopped.")
     elif cmd == "pool":
         picked, event = pull_picked(cfg)
-        apply_event(cfg, event)
+        settle_set(cfg, event, picked)
         if not cfg["colors_explicit"]:
             cfg["colors"] = infer_colors(picked, cfg)
         print_pool(picked, cfg)
     elif cmd == "pull":
         pack, pk, pi, picked, event = pull_pack(cfg)
-        apply_event(cfg, event)          # set/fmt from the live draft's EventName, unless explicit
+        settle_set(cfg, event, pack + picked)   # set/fmt from the event or cards, unless explicit
         if not cfg["colors_explicit"]:
             cfg["colors"] = infer_colors(picked, cfg)
         label = (f"Pack {pk+1} Pick {pi+1}" if pk >= 0 else "current pack")
@@ -118,7 +118,7 @@ def main():
         print_table(pack, cfg, show_text=not cfg["brief"])
     elif cmd == "sealed":
         pool, event = pull_sealed(cfg)
-        apply_event(cfg, event)          # set/fmt from the sealed event's InternalEventName
+        settle_set(cfg, event, pool)     # set/fmt from the sealed event's InternalEventName, or the cards
         uniq = list(dict.fromkeys(str(i) for i in pool))   # de-dupe, preserve first-seen order
         proxy = "" if cfg["colors_explicit"] else "  (pass --colors to mark a build on-color)"
         print(f"\n  >> SEALED POOL — {event or 'sealed event'}: "

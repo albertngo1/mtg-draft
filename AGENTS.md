@@ -198,8 +198,9 @@ If the live read ever fails, fall back to the manual flow: have the player read 
 
 Flags: `--set FIN` `--fmt PremierDraft` `--colors UR` `--days 120` `--brief` (table only)
 `--refresh`. Config via env: `MTG_SET MTG_FMT MTG_COLORS MTG_LOG`. For `pull`/`pool`/`watch`,
-set/fmt **auto-detect from the live draft's EventName**; precedence is flag > EventName > env >
-default (so a stale `MTG_SET` can't silently rank against the wrong set). The fmt slot is adopted
+set/fmt **auto-detect from the live draft's EventName**; precedence is flag > EventName > the cards
+in the packs > env (so a stale `MTG_SET` can't silently rank against the wrong set). If none of them
+names a set, `pull` says so: pass `--set`. The fmt slot is adopted
 only when it's a real 17Lands format — special events (`MWM_SOS_...`) put junk there. Reading the
 log from another machine is opt-in via `--ssh` / `--ssh-key` (or `MTG_SSH` / `MTG_SSH_KEY`) — see
 ARCHITECTURE.md's "Advanced: read the log from another machine (SSH)" section (and its warning that
@@ -250,10 +251,11 @@ set/fmt from the pack payload's `"EventName":"<FMT>_<SET>_<date>"`. Just `warm -
   `PackNumber`/`PickNumber` are 0-indexed; `PickedCards` is everything taken so far.
 - Premier / Traditional Draft (vs humans): there is **no `DraftPack`**. The pack is the last
   `Draft.Notify` (plain JSON, `PackCards` is a CSV, `SelfPack`/`SelfPick` are **1-indexed**); picks
-  are `MakePick` (escaped JSON `GrpIds`, logged twice per pick — dedupe by `(Pack, Pick)`); there is
-  no cumulative pool, so it's rebuilt from `MakePick`, and the event/set/fmt come from the event-join
-  course line (`…EventName…:"PremierDraft_<SET>_<date>"`), not the pack line. `pull` falls back to
-  this shape automatically when no `DraftPack` is present, reading the local log/stream blob.
+  are `MakePick` (escaped JSON `GrpIds`, logged twice per pick — dedupe by `(Pack, Pick)`; a Pick-Two
+  draft lists two cards there); there is no cumulative pool, so it's rebuilt from `MakePick`, and the
+  event/set/fmt come from the last event joined before the draft's first pack
+  (`…EventName…:"PremierDraft_<SET>_<date>"`), or from the cards themselves when no event is in the
+  log. `pull` uses whichever of `DraftPack` and `Draft.Notify` was logged last.
 - IDs are MTGA grpIds = Scryfall Arena IDs: `https://api.scryfall.com/cards/arena/<id>`
   (needs `Accept: application/json` or you get HTTP 400).
 - 17Lands: `https://www.17lands.com/card_ratings/data?expansion=<SET>&format=<FMT>&start_date=..&end_date=..`

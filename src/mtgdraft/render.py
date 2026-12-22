@@ -1,8 +1,8 @@
 import sys, os, json, re, time
 from .config import DRAFTS, HERE
-from .sources import load_scry, ratings, resolve_ids, stale_ids
+from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .grades import load_grades_any
-from .logread import _read_mode, apply_event, infer_colors, pull_pack
+from .logread import _read_mode, infer_colors, pull_pack, settle_set
 
 def print_pool_line(picked):
     """POOL line listing every card taken so far, with `xN` for duplicates. Built from the LIVE
@@ -74,6 +74,8 @@ def print_draft_summary(state, n_drafts, path):
             continue
         g = f"{tk['gih']*100:.1f}%" if tk.get("gih") else "n/a"
         line = f"  P{p['pack']}P{p['pick']:<2} {tk['name']} ({tk['color']} {g})"
+        for c in p.get("also_taken") or []:         # Pick-Two: the second card
+            line += f" + {c['name']} ({c['color']} " + (f"{c['gih']*100:.1f}%)" if c.get("gih") else "n/a)")
         best = p["offered"][0]                      # flag a clearly-better card left in the pack
         if best["id"] != tk["id"] and best.get("gih") and tk.get("gih") \
                 and best["gih"] - tk["gih"] > 0.03:
@@ -132,7 +134,7 @@ def watch(cfg):
         key = (pk, pi, tuple(ids))
         if key != last:
             last = key
-            apply_event(cfg, event)                   # set/fmt from the event, unless explicit
+            settle_set(cfg, event, ids + picked)      # set/fmt from the event or cards, unless explicit
             if not cfg["colors_explicit"]:            # re-infer as the pool clarifies
                 cfg["colors"] = infer_colors(picked, cfg)
             label = f"P{pk+1}P{pi+1}" if pk >= 0 else "pack"
@@ -274,6 +276,9 @@ def print_table(ids, cfg, show_text=True):
         print(f"  {mark}{r['name'][:23]:24}{r['color']:5}{r['rarity']:3}"
               f"{str(r['cmc']):<3}{g:8}{i:7}{a:6}{str(r['n']):6}{dsc} {grade_gih(r['g'])}{dim}")
 
+    if cfg["set"] == UNKNOWN_SET:
+        print("\n  Couldn't tell which set this is, so there are no win rates. Run it again with the set's\n"
+              "  code, like --set TRK.")
     if show_text:
         print("\n  WHAT EACH CARD DOES (read fit, not just stats):")
         for r in rows:

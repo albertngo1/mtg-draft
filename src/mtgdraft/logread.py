@@ -1,6 +1,6 @@
 import os, re, time, subprocess
 from .config import STREAM
-from .sources import load_scry, ratings, resolve_ids, stale_ids
+from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, set_of_cards, stale_ids
 
 STREAM_FRESH_SECS = 8.0   # trust the local capture stream only if the daemon wrote it this recently
 KNOWN_FMTS = ("PremierDraft", "QuickDraft", "TradDraft", "Sealed", "TradSealed")  # real 17Lands formats
@@ -11,23 +11,39 @@ def event_from_line(line):
     m = re.search(r'EventName\\":\\"([^\\"]*)', line or "") \
         or re.search(r'"(?:Internal)?EventName":"([^"]*)"', line or "")
     return m.group(1) if m else ""
+def event_set(event):
+    """The set code in an event name, or ''. It is the first ALL-CAPS part after the leading one:
+    usually the 2nd ('QuickDraft_MKM_20260608'), but special events put words in between
+    ('QuickDraft_Emblem_Omniscience_FRA_20261030'). No such part ('CubeDraft_Arena_...') -> the 2nd."""
+    parts = [p for p in (event or "").split("_")[1:] if p and not p.isdigit()]
+    return next((p for p in parts if re.fullmatch(r"[A-Z0-9]{3,6}", p)), parts[0] if parts else "")
+def settle_set(cfg, event, ids):
+    """Set and format for one draft. The event name decides. Without one, the cards do (`ids`,
+    matched against the saved 17Lands lists). With neither, and no --set / MTG_SET, the set is
+    UNKNOWN_SET and not the default: a wrong set hides every win rate without saying so."""
+    apply_event(cfg, event)
+    if not (cfg.get("set_explicit") or event_set(event)):
+        cfg["set"] = set_of_cards(ids) or os.environ.get("MTG_SET") or UNKNOWN_SET
 def apply_event(cfg, event):
     """Adopt set/fmt auto-detected from an event name unless given explicitly. Draft events lead
     with the format ('QuickDraft_MKM_20260608'); Sealed events prefix it ('MWM_SOS_Sealed_<date>'),
     so we scan ALL underscore parts for a real 17Lands format rather than only the first. Junk-fmt
     special events (e.g. 'MWM_SOS_Cascade_BotDraft') match nothing here and keep the default; the
-    ratings proxy fallback covers whatever format we keep. The set is the 2nd part by convention."""
+    ratings proxy fallback covers whatever format we keep."""
     parts = (event or "").split("_")
-    if len(parts) >= 2 and parts[1] and not cfg.get("set_explicit"):
-        cfg["set"] = parts[1]
+    if event_set(event) and not cfg.get("set_explicit"):
+        cfg["set"] = event_set(event)
     if not cfg.get("fmt_explicit"):
         for p in parts:
             if p in KNOWN_FMTS:
                 cfg["fmt"] = p
                 break
 
-def _last_stream_line(needle, max_age=STREAM_FRESH_SECS):
-    """Return the last line containing `needle` from the LOCAL capture stream — but only if the
+def _last_hit(text, needles):
+    """Last line of `text` holding any of `needles`, or ''."""
+    return next((ln for ln in reversed(text.splitlines()) if any(n in ln for n in needles)), "")
+def _last_stream_line(needles, max_age=STREAM_FRESH_SECS):
+    """Return the last line with any of `needles` from the LOCAL capture stream — but only if the
     daemon wrote it within `max_age` seconds (so we never serve a stale pack from a wedged/idle
     follower). Returns None otherwise, so the caller falls back to a fresh live read. This lets
     SSH-mode `pull` avoid a per-pick reverse-SSH round-trip while the daemon is actively capturing
@@ -39,16 +55,15 @@ def _last_stream_line(needle, max_age=STREAM_FRESH_SECS):
         with open(STREAM, "rb") as f:                 # scan the last ~2MB for speed
             f.seek(0, 2); size = f.tell(); f.seek(max(0, size - 2_000_000))
             data = f.read().decode("utf-8", "replace")
-        hits = [ln for ln in data.splitlines() if needle in ln]
-        return hits[-1] if hits else None
+        return _last_hit(data, needles) or None
     except Exception:
         return None
 
 def _read_mode(cfg):
     """'ssh' only when a remote target is configured and local read isn't forced; else 'local'."""
     return "ssh" if (cfg.get("ssh") and not cfg.get("force_local")) else "local"
-def _last_log_line(cfg, needle):
-    """Return the last line of Player.log containing `needle`. Read locally by default
+def _last_log_line(cfg, needles):
+    """Return the last line of Player.log with any of `needles`. Read locally by default
     (run on the same machine as Arena); read over SSH only when --ssh / MTG_SSH is set."""
     if _read_mode(cfg) == "local":
         path = os.path.expanduser(cfg["log"])
@@ -64,17 +79,21 @@ def _last_log_line(cfg, needle):
             size = f.tell()
             f.seek(max(0, size - 3_000_000))
             data = f.read().decode("utf-8", "replace")
-        hits = [ln for ln in data.splitlines() if needle in ln]
-        return hits[-1] if hits else ""
+        return _last_hit(data, needles)
     if not cfg.get("ssh_key"):
         raise SystemExit("--ssh given but no SSH key — pass --ssh-key PATH or set MTG_SSH_KEY.")
     logpath = cfg["log"]
     if logpath.startswith("~"):
         logpath = "$HOME" + logpath[1:]
-    remote = f'tail -8000 "{logpath}" | grep -E "{needle}" | tail -1'
+    remote = f'tail -8000 "{logpath}" | grep -E "{"|".join(needles)}" | tail -1'
     cmd = ["ssh", "-i", cfg["ssh_key"], "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
            cfg["ssh"], remote]
     return subprocess.check_output(cmd, text=True)
+def _last_line(cfg, *needles):
+    """Newest log line with any of `needles`. Over SSH, the daemon's fresh local stream is used when
+    there is one (no round-trip), else a live read."""
+    return (_last_stream_line(needles) if _read_mode(cfg) == "ssh" else None) \
+        or _last_log_line(cfg, needles)
 def _parse_array(line, key):
     m = re.search(rf'\\"{key}\\":\[([^\]]*)\]', line) or re.search(rf'"{key}":\[([^\]]*)\]', line)
     return re.findall(r"\d{5,7}", m.group(1)) if m else None
@@ -85,11 +104,13 @@ def _parse_array(line, key):
 # array or an EventName, so the pool is rebuilt from MakePick and set/fmt come from a course line.
 _PREM_NOTIFY_RX = re.compile(
     r'"draftId":"([0-9a-f-]+)","SelfPick":(\d+),"SelfPack":(\d+),"PackCards":"([0-9,]+)"')
+# GrpIds holds one card, or two in a Pick-Two draft: a comma list either way.
 _PREM_PICK_RX = re.compile(
-    r'MakePick .*?\\"DraftId\\":\\"([0-9a-f-]+)\\",\\"GrpIds\\":\[(\d+)\],\\"Pack\\":(\d+),\\"Pick\\":(\d+)')
+    r'MakePick .*?\\"DraftId\\":\\"([0-9a-f-]+)\\",\\"GrpIds\\":\[([\d, ]+)\],\\"Pack\\":(\d+),\\"Pick\\":(\d+)')
 # Matches both the plain course line (`"InternalEventName":"PremierDraft_SOS_..."`) and the escaped
 # EventJoin request (`\"EventName\":\"PremierDraft_SOS_...\"`); the `EventName` suffix covers both keys.
 _PREM_EVENT_RX = re.compile(r'EventName\\?":\\?"([A-Za-z]+Draft[A-Za-z0-9_]*)')
+_UUID_RX = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 
 def _local_blob(cfg, nbytes=3_000_000):
     """Recent text from the best LOCAL source, for the Premier path which needs MANY lines (every
@@ -117,29 +138,52 @@ def _premier_pack(text):
 def _premier_picked(text, draft_id=None):
     """Cumulative taken-card IDs (the pool) from MakePick GrpIds in pick order — the Premier analogue
     of Quick's PickedCards. Scoped to `draft_id` when given so a multi-draft stream doesn't mix pools.
-    MakePick logs each pick twice (request + echo), so dedupe by (pack, pick) — one card per coord."""
+    MakePick logs each pick twice (request + echo), so dedupe by (pack, pick): one pick per coord,
+    which is one card, or two in a Pick-Two draft."""
     by_coord = {}
-    for did, gid, pack, pk in _PREM_PICK_RX.findall(text):
+    for did, gids, pack, pk in _PREM_PICK_RX.findall(text):
         if draft_id is None or did == draft_id:
-            by_coord[(int(pack), int(pk))] = gid
-    return [by_coord[c] for c in sorted(by_coord)]
+            by_coord[(int(pack), int(pk))] = re.findall(r"\d+", gids)
+    return [gid for c in sorted(by_coord) for gid in by_coord[c]]
 
-def _premier_event(text):
-    """Last draft-style InternalEventName in `text` (e.g. 'PremierDraft_SOS_20260421'), or ''.
-    Premier Draft.Notify lines carry no EventName, so set/fmt are read from the course line."""
-    evs = _PREM_EVENT_RX.findall(text)
-    return evs[-1] if evs else ""
+def premier_events(text):
+    """{draftId: event name} for the human drafts in `text`. Draft.Notify names no event, so it is
+    either (1) on a line that holds the draft's id AND an event name, or (2) the event the player
+    joined: the last human-draft event named on a line of its own before the draft's first pack.
+    (2) is a guess, so it is dropped when that pack's cards belong to a different set."""
+    linked, joined, last = {}, {}, ""
+    for ln in text.splitlines():
+        if "EventName" in ln:
+            evs = [(m.start(), m.group(1)) for m in _PREM_EVENT_RX.finditer(ln)]
+            for u in (_UUID_RX.finditer(ln) if evs else ()):   # a line can list several courses:
+                near = [ev for at, ev in evs if at < u.start()]     # the id belongs to the name before it
+                linked.setdefault(u.group(0), near[-1] if near else evs[0][1])
+            if len({ev for _, ev in evs}) == 1 and not evs[0][1].startswith("QuickDraft"):
+                last = evs[0][1]
+        if "Draft.Notify" in ln:
+            for did, _pick, _pack, cards in _PREM_NOTIFY_RX.findall(ln):
+                joined.setdefault(did, (last, cards.split(",")))
+                last = ""
+    out = {}
+    for did, (ev, cards) in joined.items():
+        if did in linked:
+            out[did] = linked[did]
+        else:
+            real = set_of_cards(cards)
+            out[did] = "" if real and event_set(ev) != real else ev
+    return out
 
 def pull_pack(cfg):
     """Return (ids, packnum, picknum, picked_ids, event) for the current pack in Player.log.
     Quick Draft carries everything on one `DraftPack` line (PickedCards + EventName, so colors and
     set/fmt come free); Premier/human drafts have no DraftPack — the pack is the latest Draft.Notify,
-    the pool is rebuilt from MakePick, and the event comes from the course line."""
-    # SSH mode: prefer the daemon's fresh local stream (no round-trip); fall back to a live read.
-    line = (_last_stream_line("DraftPack") if _read_mode(cfg) == "ssh" else None) \
-        or _last_log_line(cfg, "DraftPack")
-    ids = _parse_array(line, "DraftPack")
-    if ids:
+    the pool is rebuilt from MakePick, and the event comes from the course line. Whichever of the two
+    was logged LAST is the draft being played: a finished Quick Draft's packs stay in the log."""
+    line = _last_line(cfg, "DraftPack", "Draft.Notify")
+    if "DraftPack" in line:
+        ids = _parse_array(line, "DraftPack")
+        if not ids:
+            raise SystemExit("The last draft in Player.log is finished: there is no pack to pick from.")
         pk = re.search(r'PackNumber\\?":(\d+)', line)
         pi = re.search(r'PickNumber\\?":(\d+)', line)
         picked = _parse_array(line, "PickedCards") or []
@@ -147,12 +191,12 @@ def pull_pack(cfg):
                 event_from_line(line))
     # No DraftPack -> Premier / human draft (Draft.Notify packs, MakePick picks).
     text = _local_blob(cfg)
-    pack = _premier_pack(text)
+    pack = _premier_pack(line) or _premier_pack(text)     # over SSH the line can be newer than the copy
     if not pack:
         raise SystemExit("No DraftPack (Quick) or Draft.Notify pack (Premier) found in Player.log. "
                          "Is a draft open, and are Detailed Logs (Plugin Support) enabled?")
     pids, pk0, pi0, did = pack
-    return (pids, pk0, pi0, _premier_picked(text, did), _premier_event(text))
+    return (pids, pk0, pi0, _premier_picked(text, did), premier_events(text).get(did, ""))
 def infer_colors(picked_ids, cfg):
     """Guess the player's 2 colors from their picks, by counting colored pips in mana costs.
     Returns e.g. 'UR' (in WUBRG order), or '' if there's nothing to go on yet."""
@@ -186,20 +230,20 @@ def infer_colors(picked_ids, cfg):
     return "".join(sorted(top, key="WUBRG".index))
 def pull_picked(cfg):
     """Return (picked_ids, event) for the pool so far. Quick Draft has a cumulative PickedCards
-    array; Premier has none, so the pool is rebuilt from MakePick (scoped to the current draftId)."""
-    line = (_last_stream_line("PickedCards") if _read_mode(cfg) == "ssh" else None) \
-        or _last_log_line(cfg, "PickedCards")
+    array; Premier has none, so the pool is rebuilt from MakePick (scoped to the current draftId).
+    As in pull_pack, the kind logged last is the current draft."""
+    line = _last_line(cfg, "PickedCards", "Draft.Notify")
     ids = _parse_array(line, "PickedCards")
     if ids is not None:
         return ids, event_from_line(line)
     # No PickedCards array -> Premier / human draft: rebuild the pool from MakePick GrpIds.
     text = _local_blob(cfg)
-    pack = _premier_pack(text)
+    pack = _premier_pack(line) or _premier_pack(text)
     picked = _premier_picked(text, pack[3] if pack else None)
     if not picked:
         raise SystemExit("No PickedCards (Quick) or MakePick history (Premier) in Player.log. "
                          "Has the draft started?")
-    return picked, _premier_event(text)
+    return picked, (premier_events(text).get(pack[3], "") if pack else "")
 def _scan_file_sealed(path):
     """Stream `path` line by line and return (ids, event) for the LAST sealed deck-build pool: the
     singular deck-select Course payload (`{"Course":{...}`) carrying a top-level `"CardPool":[...]`.
@@ -236,7 +280,7 @@ def pull_sealed(cfg):
     # SSH last resort: the allowlisted tail|grep|tail-1 — only finds the pool if it's still in the
     # live tail (i.e. the builder was just opened). The STREAM path above is the reliable one.
     if _read_mode(cfg) == "ssh":
-        line = _last_log_line(cfg, "CardPool")
+        line = _last_log_line(cfg, ("CardPool",))
         if '"Course":{' in (line or ""):
             ids = _parse_array(line, "CardPool")
             if ids:

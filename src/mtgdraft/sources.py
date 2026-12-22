@@ -1,4 +1,4 @@
-import os, re, json, time, datetime, urllib.request, urllib.parse
+import os, re, glob, json, time, datetime, urllib.request, urllib.parse
 from .config import CACHE, SCRY_CACHE, UA
 
 # Scryfall cache entry schema version. Bump whenever _scry_rec() starts storing new fields
@@ -6,6 +6,8 @@ from .config import CACHE, SCRY_CACHE, UA
 # re-fetched + re-enriched. v2 added type_line/types/subtypes/keywords/loyalty/color_identity.
 # v3 adds image_url (front-face normal Scryfall image) so replay.md can embed card images.
 SCRYFALL_SCHEMA = 3
+
+UNKNOWN_SET = "UNKNOWN"   # a draft whose set could not be worked out (see logread.settle_set)
 
 def is_fresh(rec):
     """True if a cached Scryfall record is at the current schema and safe to serve.
@@ -269,10 +271,37 @@ def _scryfall_image(url):
     return f"https://cards.scryfall.io/large/{m.group(1)}/{m.group(2)}.jpg" if m else url
 
 
+_SET_LISTS = {}   # path -> (mtime, card ids): the lists are only re-read when they change
+def set_of_cards(ids):
+    """The set most of these Arena card ids belong to, going by the saved 17Lands card lists, or ''
+    when no saved list holds at least half of them."""
+    best = {}                                     # set -> its biggest saved list (same ids in each)
+    for path in glob.glob(os.path.join(CACHE, "17lands_*d.json")):
+        m = re.fullmatch(r"17lands_(.+)_[A-Za-z]+_\d+d\.json", os.path.basename(path))
+        if m and os.path.getsize(path) > best.get(m.group(1), ("", 0))[1]:
+            best[m.group(1)] = (path, os.path.getsize(path))
+    ids, hits = {str(i) for i in ids}, []
+    for code, (path, _size) in best.items():
+        mtime = os.path.getmtime(path)
+        if _SET_LISTS.get(path, (None,))[0] != mtime:
+            try:
+                with open(path) as f:
+                    _SET_LISTS[path] = (mtime, {str(c.get("mtga_id")) for c in json.load(f)})
+            except Exception:
+                continue                          # half-written or damaged list: skip it
+        hits.append((len(ids & _SET_LISTS[path][1]), code))
+    hits.sort(reverse=True)
+    if not hits or hits[0][0] * 2 < max(len(ids), 1) or (len(hits) > 1 and hits[1][0] == hits[0][0]):
+        return ""
+    return hits[0][1]
+
+
 def ratings(set_code, fmt, days, refresh=False):
     """17Lands dataset with the historical fallback: if the requested format has no win-rate data
     yet (e.g. a Quick-Draft re-run early in its window, or a junk format), proxy with the set's
     original PremierDraft over a wide window. Returns (data, ratings_fmt_label)."""
+    if set_code == UNKNOWN_SET:
+        return [], fmt
     data = seventeen(set_code, fmt, days, refresh)
     if any(c.get("ever_drawn_win_rate") for c in data):
         return data, fmt

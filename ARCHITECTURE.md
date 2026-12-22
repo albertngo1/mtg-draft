@@ -123,7 +123,12 @@ auto-detected from the colored pips in the cards you've already taken.
 
 `--set` takes a **17Lands expansion code** (e.g. `FIN`, `DSK`, `MKM`). The set you're currently
 drafting is in the log under the event name, e.g. `"EventName":"PremierDraft_FIN_20250613"`. The
-17Lands code is the same short code, and the Scryfall set code is its lowercase form.
+17Lands code is the same short code, and the Scryfall set code is its lowercase form. Special events
+put words before it (`QuickDraft_Emblem_Omniscience_FRA_20261030`); the first all-caps part is used.
+
+When a human draft's event isn't in the log, its cards decide: the set is the one whose saved
+17Lands list holds most of them. If that doesn't work either, `pull` says it can't tell and the
+draft is saved as `UNKNOWN`, not under the default set.
 
 For `pull`/`pool`/`watch` (and the capture daemon's auto-enrich), **set and format are auto-detected
 from that event name** — `--set` is only needed for `warm`/`rank`, or to override the detection. The
@@ -137,7 +142,7 @@ its window), the ranked table and the draft store automatically fall back to the
 
 | flag | env | default | meaning |
 |---|---|---|---|
-| `--set` | `MTG_SET` | (auto) | 17Lands expansion code — auto-detected from the live draft for `pull`/`pool`/`watch`; the flag overrides (fallback default `FIN`) |
+| `--set` | `MTG_SET` | (auto) | 17Lands expansion code — auto-detected from the live draft for `pull`/`pool`/`watch`; the flag overrides, for the draft on screen only. `warm`/`rank`/`cards` default to `FIN` |
 | `--fmt` | `MTG_FMT` | (auto) | PremierDraft / QuickDraft / TradDraft / Sealed — auto-detected from the live draft; the flag overrides (fallback default `PremierDraft`) |
 | `--colors` | `MTG_COLORS` | (auto) | mark these colors on-color, e.g. `UR` (auto-detected if omitted) |
 | `--days` | `MTG_DAYS` | `120` | 17Lands lookback window in days |
@@ -217,6 +222,7 @@ mtg-draft/
 │  └─ briefs/<SET>.md            #   REQUIRED per-set format brief (build fails without it)
 ├─ commander/                     # committed reference data for the Commander builder: brackets.json,
 │                                 #   role_targets.json, playstyles.json (what each holds: commander/README.md)
+├─ tests/test_draft_coach.py      # the draft coach, against short recorded logs in tests/draft_logs/
 ├─ tests/commander/               # the Commander builder's unit tests (standard-library unittest, no network)
 └─ data/                          # generated, gitignored
    ├─ cache/                      # 17Lands + Scryfall caches, + cards_<SET>.ndjson exports
@@ -233,7 +239,9 @@ Paths resolve relative to the repo root regardless of where you invoke from, so
 1. `pull` reads the current pack out of `Player.log` (locally by default). Quick Draft logs it as a
    `DraftPack` array (carrying `PickedCards` + `EventName` on the same line); Premier/Traditional
    (human) drafts have no `DraftPack` — there the pack is the last `Draft.Notify` (`PackCards` CSV),
-   the pool is rebuilt from `MakePick` (`GrpIds`), and set/fmt come from the event-join course line.
+   the pool is rebuilt from `MakePick` (`GrpIds`: one card, or two in a **Pick-Two** draft), and
+   set/fmt come from the event the player joined just before the first pack. Whichever kind of pack
+   was logged **last** is the current draft (a finished Quick Draft's last pack stays in the log).
    **Sealed** has neither — `sealed` reads the deck-builder's `"Course":{…"CardPool":[…]…}` line
    (the whole 84-card pool at once; set/fmt from its `InternalEventName`). That line is logged once
    when the builder opens and scrolls out of the live tail quickly, so `sealed` scans the capture
@@ -370,6 +378,7 @@ writes the most recent draft to **`data/drafts/current.json`**:
   "picks": [
     { "pack": 1, "pick": 1,
       "taken":   { "name": "Teysa, Opulent Oligarch", "gih": 0.615, "tags": ["clues","tokens"], ... },
+      // Pick-Two drafts only: "also_taken": [ { the second card } ]
       "running": { "n": 1, "colors": "WB", "creatures": 1, "curve": {...},   // cumulative deck so far
                    "needs": ["2-drops (1)"], "needs_readable": "2-drops (1)",  // gaps, scaled to progress
                    "passed_by_color": {...}, "premiums_passed_by_color": {...},
@@ -398,7 +407,8 @@ creature count healthy?" from one small file instead of re-scraping the multi-MB
 
 **Per-draft bundles.** Every draft in the stream is persisted as a self-contained **bundle folder**,
 `data/drafts/<set>_<YYYY-MM-DD_HHMM>_<fingerprint>/`. The **fingerprint** = hash of the P1P1 pack
-(the real identity key, so re-runs overwrite the same folder rather than piling up). The **stamp** is
+(the real identity key, so re-runs overwrite the same folder rather than piling up; if a draft's set
+is worked out later, its folder is renamed). The **stamp** is
 `YYYY-MM-DD_HHMM`: the day comes from the EventName's date (or first-creation day if it's malformed —
 MKM Quick Draft logs a garbled 7-digit date), and the `HHMM` time is stamped once at first creation so
 **multiple drafts on the same day get distinct, chronologically-ordered folders**. The stamp is
