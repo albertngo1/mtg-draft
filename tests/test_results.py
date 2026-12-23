@@ -59,6 +59,18 @@ class Saving(ResultsTest):
         self.assertEqual([d["id"] for d in self.saved()["decks"]],
                          [results.deck_id(dict(Counter(d))) for d in (MAIN, swapped)])
 
+    def test_going_back_to_the_first_deck_makes_it_the_current_one(self):
+        other = ([*POOL[1:24], *BASICS], [POOL[0], *POOL[24:]])
+        lines = (log.course(EVENT, POOL), log.submit(EVENT, MAIN, SIDE),
+                 log.submit(EVENT, *other, when="2026-11-12T20:10:00-05:00"),
+                 log.submit(EVENT, MAIN, SIDE, when="2026-11-12T20:40:00-05:00"))
+        self.draft_then(*lines)
+        saved = self.saved()
+        self.assertEqual([d["id"] for d in saved["decks"]],
+                         [results.deck_id(dict(Counter(d))) for d in (other[0], MAIN)])
+        self.assertLess(saved["decks"][1]["when"], saved["decks"][0]["when"])       # its first use is kept
+        self.assertEqual((self.save(*lines)[0], self.saved()), (set(), saved))      # reading again changes nothing
+
     def test_rebuilding_the_draft_keeps_the_results(self):
         self.draft_then(log.course(EVENT, POOL), log.match("m1", EVENT, MAIN, SIDE))
         before = self.saved()

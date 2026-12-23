@@ -67,9 +67,13 @@ def merge(old, new):
         same = next((x for x in out["decks"] if x["id"] == d["id"]), None)
         if not same:
             out["decks"].append(d)
-        elif d.get("when") and (not same.get("when") or d["when"] < same["when"]):
-            same["when"] = d["when"]
-    out["decks"].sort(key=lambda d: d.get("when") or "9")
+            continue
+        times = [t for t in (same.get("when"), same.get("last"), d.get("when"), d.get("last")) if t]
+        if times:                                   # first and last use: going back to an earlier deck
+            same["when"] = min(times)               # makes that one the current deck again
+            if max(times) != same["when"]:
+                same["last"] = max(times)
+    out["decks"].sort(key=lambda d: d.get("last") or d.get("when") or "9")      # the current deck is last
     for mid, m in (new.get("matches") or {}).items():
         have = out["matches"].setdefault(mid, {})
         for k, v in m.items():
