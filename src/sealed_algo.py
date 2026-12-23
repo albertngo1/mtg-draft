@@ -162,10 +162,10 @@ def build(pool, db, sc, priors, pair_prior=None):
                    and castable(db[n], P) and sc[n]["play_adj"] >= UTIL_LAND_MIN),
                   reverse=True)[:UTIL_LAND_MAX]
 
-    cut = min(sc[n]["score"] for n in names)
+    worst = min(sc[n]["score"] for n in names)
     splash = sorted(((sc[n]["score"], n) for n in set(pool)
                      if n in sc and not is_land(db[n]) and not castable(db[n], set(pair))
-                     and off_colour_pips(db[n], set(pair)) == 1 and sc[n]["score"] > cut),
+                     and off_colour_pips(db[n], set(pair)) == 1 and sc[n]["score"] > worst),
                     reverse=True)[:SPLASH_MAX]
     avg_cmc = st.mean(db[n].get("cmc", 0) for n in names)
     lands = N_LANDS if avg_cmc >= 2.90 else N_LANDS - 1
@@ -175,15 +175,24 @@ def build(pool, db, sc, priors, pair_prior=None):
     for n in names:
         for c in pips(db[n].get("mana_cost", ""))[0]:
             wpips[c] += 1
-    split = {c: round(basics * wpips[c] / max(sum(wpips[k] for k in pair), 1))
-             for c in pair}
+    # Round the first colour and give the second the rest, so the lands always add up to `lands`.
+    both = sum(wpips[c] for c in pair)
+    first = round(basics * (wpips[pair[0]] / both if both else 0.5))
+    split = {pair[0]: first, pair[1]: basics - first}
+    left = collections.Counter(names)            # the creature floor can swap cards across the line
+    cut = []
+    for _, n in cands:
+        if left[n]:
+            left[n] -= 1
+        else:
+            cut.append(n)
     return {"pair": pair, "mean_score": round(mean, 4),
             "pair_scores": [(round(m, 4), p) for _, m, p, _, _ in results],
             "spells": sorted(names, key=lambda n: -sc[n]["score"]),
             "splash": [n for _, n in splash],
             "creatures": creatures, "avg_cmc": round(avg_cmc, 2),
             "lands": lands, "utility_lands": util_names, "basics": split,
-            "cut": [n for _, n in cands[N_SPELLS:]][:12]}
+            "cut": cut[:12]}
 
 # ---------------------------------------------------------------- io
 def read_pool(src):
