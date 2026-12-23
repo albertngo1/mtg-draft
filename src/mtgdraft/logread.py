@@ -1,4 +1,5 @@
 import os, re, time, subprocess
+from .analysis import pick_colors
 from .config import STREAM
 from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, set_of_cards, stale_ids
 
@@ -209,11 +210,15 @@ def pull_pack(cfg):
     pids, pk0, pi0, did = pack
     return (pids, pk0, pi0, _premier_picked(text, did), premier_events(text).get(did, ""))
 def infer_colors(picked_ids, cfg):
-    """Guess the player's 2 colors from their picks, by counting colored pips in mana costs.
-    Returns e.g. 'UR' (in WUBRG order), or '' if there's nothing to go on yet."""
+    """The player's colors, like 'UR', or 'UGw' with a small letter for a splash; '' if there's nothing to
+    go on yet. The deck submitted with these picks decides once there is one, else the picks do."""
     picked_ids = [str(i) for i in picked_ids]
     if not picked_ids:
         return ""
+    from .results import submitted_colors            # here, not on top: results.py uses this module
+    played = submitted_colors(picked_ids)
+    if played:
+        return played
     scry = load_scry()
     missing = stale_ids(scry, picked_ids)  # absent OR below current schema -> (re)fetch
     if missing:
@@ -227,18 +232,7 @@ def infer_colors(picked_ids, cfg):
             names = {}
         resolve_ids(missing, names, cfg["set"])
         scry = load_scry()
-    from collections import Counter
-    pips = Counter()
-    for cid in picked_ids:
-        mana = scry.get(cid, {}).get("mana", "")
-        for tok in re.findall(r"\{([^}]+)\}", mana):   # symbol-wise so hybrid {W/U} counts both
-            for sym in "WUBRG":
-                if sym in tok:
-                    pips[sym] += 1
-    if not pips:
-        return ""
-    top = [c for c, n in pips.most_common() if n > 0][:2]
-    return "".join(sorted(top, key="WUBRG".index))
+    return pick_colors([scry.get(cid, {}) for cid in picked_ids])
 def pull_picked(cfg):
     """Return (picked_ids, event) for the pool so far. Quick Draft has a cumulative PickedCards
     array; Premier has none, so the pool is rebuilt from MakePick (scoped to the current draftId).

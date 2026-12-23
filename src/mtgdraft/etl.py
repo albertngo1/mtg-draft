@@ -4,9 +4,10 @@ from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .grades import load_grades_any, load_guide_notes
 from .analysis import (COLOR_NAMES, _REMOVAL_RX, _archetype_lean, _card_tags,
                        _castable_in, _changeling, _color_phrase, _deck_needs, _inflation, _kind,
-                       _open_color_signal, _premiums_seen_by_color, _tribal_payoff, _tribes,
+                       _open_color_signal, pick_colors, _premiums_seen_by_color, _tribal_payoff, _tribes,
                        _tribes_readable, is_premium, tribal_read, tribal_readable)
 from .scale import grade_letter
+from .results import last_colors
 from .logread import (_PREM_NOTIFY_RX, _PREM_PICK_RX, infer_colors, premier_events, settle_set)
 
 def _botdraft_payloads(text):
@@ -267,8 +268,7 @@ def _running_metrics(taken_cards, passed_cards, seen_cards, scry):
     curve = Counter(int(c["cmc"]) for c in nonland if isinstance(c["cmc"], int))
     removal = sum(1 for c in taken_cards
                   if _REMOVAL_RX.search(scry.get(c["id"], {}).get("text", "") or ""))
-    pips = Counter(ch for c in taken_cards for ch in (c.get("color") or "") if ch in "WUBRG")
-    colors = "".join(sorted((x for x, _ in pips.most_common(2)), key="WUBRG".index))
+    colors = pick_colors(taken_cards)
     passed_by_color = Counter(ch for c in passed_cards
                               for ch in (c.get("color") or "") if ch in "WUBRG")
     prem_by_color = Counter(ch for c in passed_cards if is_premium(c)
@@ -339,6 +339,36 @@ def _write_json(path, obj):
     with open(tmp, "w") as f:
         json.dump(obj, f, indent=1)
     os.replace(tmp, path)
+def recolor(folder):
+    """Redo a saved draft's analysis for the deck that was really submitted, when its colors differ from the
+    ones guessed off the picks. Works from the saved file: the log may be long gone. True if it changed."""
+    path = os.path.join(folder, "draft.json")
+    try:
+        with open(path) as f:
+            state = json.load(f)
+    except FileNotFoundError:                       # an event without a captured draft
+        return False
+    old = state["analysis"].get("colors", "")
+    new = last_colors(folder)
+    if not new or new == old:
+        return False
+    state["analysis"] = analyze_pool(state["pool"], state["picks"], new)
+    _write_json(path, state)
+    cur = os.path.join(DRAFTS, "current.json")
+    try:
+        with open(cur) as f:
+            is_current = json.load(f).get("draft_id") == state.get("draft_id")
+        if is_current:
+            _write_json(cur, state)
+    except (OSError, ValueError):
+        pass
+    replay = os.path.join(folder, "replay.md")      # written when the draft ended, before the deck was built
+    if os.path.exists(replay):
+        with open(replay, encoding="utf-8") as f:
+            text = f.read()
+        with open(replay, "w", encoding="utf-8") as f:
+            f.write(text.replace(f"**Final deck: {old or '—'}**", f"**Final deck: {new}**", 1))
+    return True
 def _draft_fingerprint(draft):
     """Stable id for a draft = hash of its P1P1 pack, so re-runs overwrite the same archive file
     (no per-pick duplicates) and a different draft gets a different file."""
@@ -546,7 +576,8 @@ def refresh_current(cfg):
                 continue                            # already bundled at full length; won't change
         os.makedirs(folder, exist_ok=True)
         raw = d.pop("raw", "")                       # keep raw out of the enriched JSON
-        state = enrich_draft(dcfg, d)
+        played = "" if dcfg.get("colors_explicit") else last_colors(folder)
+        state = enrich_draft({**dcfg, "colors": played, "colors_explicit": True} if played else dcfg, d)
         state["draft_id"] = fp
         _write_json(draft_json, state)
         try:

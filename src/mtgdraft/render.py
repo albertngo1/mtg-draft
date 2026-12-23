@@ -1,7 +1,7 @@
 import sys, os, json, re, time
 from .config import DRAFTS, HERE
 from .sources import UNKNOWN_SET, NoRatings, load_scry, ratings, resolve_ids, stale_ids
-from .analysis import _castable_in
+from .analysis import COLOR_NAMES, _castable_in
 from .grades import load_grades_any
 from .scale import grade_letter, grade_scale
 from .results import deck_line, of_draft, record_line
@@ -210,7 +210,7 @@ def print_pool(ids, cfg, noun="picks"):
                 else:
                     nspell += n
 
-    print(f"\n  YOUR POOL — {len(ids)} {noun}" + (f"  (on-color = {cfg['colors']})" if on else "") + "\n")
+    print(f"\n  YOUR POOL — {len(ids)} {noun}" + (f"  (on-color = {cfg['colors']}){_splash_note(cfg['colors'])}" if on else "") + "\n")
     for cat in ("Creatures", "Spells", "Other", "Lands"):
         rows = sorted(cats[cat], key=lambda r: (r[0] if isinstance(r[0], int) else 99))
         if not rows:
@@ -279,7 +279,7 @@ def print_table(ids, cfg, show_text=True):
     dsh = f"{ds_label:5}" if ds else ""      # only show a grade column if that source is cached
     proxy = f"  ·  ratings: {rfmt}" if rfmt != cfg["fmt"] else ""
     print(f"\n  {cfg['set']} {cfg['fmt']}  ({len(ids)} cards"
-          + (f", on-color = {cfg['colors']}" if on else "") + f"){proxy}\n")
+          + (f", on-color = {cfg['colors']}" if on else "") + f"){proxy}{_splash_note(cfg['colors'])}\n")
     print(f"   {'CARD':24}{'CLR':5}{'R':3}{'MV':3}{'GIHWR':8}{'IWD':7}{'ALSA':6}{'N':8}{dsh} GRADE")
     print("  " + "-" * (74 + len(dsh)))
     for r in rows:
@@ -313,6 +313,9 @@ def print_table(ids, cfg, show_text=True):
                 for line in _wrap(r["text"], 92):
                     print(f"      {line}")
     print()
+def _splash_note(colors):
+    small = [COLOR_NAMES[c.upper()] for c in colors if c.islower()]
+    return f"  ·  splashing {' and '.join(small)}" if small and any(c.isupper() for c in colors) else ""
 def _wrap(s, width):
     out, cur = [], ""
     for w in s.split():

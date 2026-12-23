@@ -48,7 +48,8 @@ python3 src/mtg-draft.py warm --set FIN
 python3 src/mtg-draft.py pull
 ```
 
-The set, format and your colors are detected from the draft automatically.
+The set, format and your colors are detected from the draft automatically, including a third color or a
+splash (`UGw` is blue-green with a little white). Once you submit a deck, its colors are used.
 
 The first draft command also starts a small background program that keeps copying Arena's whole log
 into `data/logs/` (50 MB at most), so your finished drafts can be saved and reviewed. It runs until

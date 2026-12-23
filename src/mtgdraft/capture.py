@@ -1,7 +1,7 @@
 import sys, os, json, time, datetime, shutil, signal, subprocess
 from .config import CAP_MB_DEFAULT, CFGFILE, DEFAULTS, LOGDIR, PIDFILE, SCRY_CACHE, SHIM, STREAM
 from .logread import _read_mode
-from .etl import _replay_ai_enabled, refresh_current
+from .etl import _replay_ai_enabled, recolor, refresh_current
 from .results import Recorder
 
 HEALTH_IDLE_SECS = 180   # command-path health check: no follower heartbeat this long => recycle (>3 idle ticks)
@@ -206,6 +206,8 @@ def tail_follow(cfgpath):
             saved = recorder.feed(buf)
             if saved:
                 _dbg(f"results saved: {', '.join(sorted(os.path.basename(f) for f in saved))}")
+            for folder in saved:
+                recolor(folder)
             while recorder.errors:
                 _dbg(f"results: {recorder.errors.pop(0)}")
         except Exception as e:                  # capture must survive this too

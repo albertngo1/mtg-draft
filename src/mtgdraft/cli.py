@@ -4,8 +4,8 @@ from .config import CAP_MB_DEFAULT, DEFAULTS, HERE, STREAM
 from .sources import NoRatings, resolve_ids, warm_set
 from .logread import infer_colors, pull_pack, pull_picked, pull_sealed, settle_set
 from .capture import capture_status, ensure_capture, stop_capture, tail_follow
-from .etl import refresh_current, export_cards
-from .results import print_results, scan
+from .etl import recolor, refresh_current, export_cards
+from .results import print_results, scan, submitted_colors
 from .render import print_deck_state, print_draft_summary, print_pool, print_pool_line, print_table, watch
 
 def main():
@@ -95,6 +95,8 @@ def _main():
         if cfg.get("scan"):
             try:
                 changed, loose, bad = scan()
+                for folder in changed:
+                    recolor(folder)
             except FileNotFoundError:
                 raise SystemExit("Nothing captured yet, so there are no results to read.")
             print(f"\n  Read the captured log: {len(changed)} event{'s' * (len(changed) != 1)} with something new.")
@@ -139,8 +141,10 @@ def _main():
     elif cmd == "sealed":
         pool, event = pull_sealed(cfg)
         settle_set(cfg, event, pool)     # set/fmt from the sealed event's InternalEventName, or the cards
+        if not cfg["colors_explicit"]:
+            cfg["colors"] = submitted_colors(pool)       # empty until a deck was submitted
         uniq = list(dict.fromkeys(str(i) for i in pool))   # de-dupe, preserve first-seen order
-        proxy = "" if cfg["colors_explicit"] else "  (pass --colors to mark a build on-color)"
+        proxy = "" if cfg["colors"] else "  (pass --colors to mark a build on-color)"
         print(f"\n  >> SEALED POOL — {event or 'sealed event'}: "
               f"{len(pool)} cards, {len(uniq)} unique{proxy}")
         print_table(uniq, cfg, show_text=not cfg["brief"])   # ranked stats + oracle text (build view)

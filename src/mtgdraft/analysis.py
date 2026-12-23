@@ -169,20 +169,91 @@ def _castable_in(card, colors):
     """True if `card` is playable in a deck of `colors`. HYBRID-AWARE: parses the mana cost when
     present so a hybrid pip ({W/B}, {2/R}) is castable if EITHER side is available (or it's
     generic/Phyrexian), not treated as needing both colors. Falls back to the card's color letters
-    when no mana string is stored (older cache). `colors` None/empty = no filter (whole pool)."""
+    when no mana string is stored (older cache). `colors` None/empty = no filter (whole pool).
+    A small letter is a splash ("UGw"): a card may need one mana of it, not two. All small letters
+    ("ur", typed by hand) means plain colors."""
     if not colors:
         return True
-    on = set(colors.upper())
+    on = {c for c in colors if c.isupper()} or set(colors.upper())
+    splash = set(colors.upper()) - on
+    mana = card.get("mana")
+    if mana:                                        # split and two-faced cards: one castable side is enough
+        return any(_payable(side, on, splash) for side in mana.split("//"))
+    return all(ch in on | splash for ch in (card.get("color") or "") if ch in "WUBRG")
+
+def _payable(mana, on, splash):
+    splashed = False
+    for g in _PIP_RX.findall(mana):
+        parts = g.split("/")
+        # a pip is satisfiable if any option is generic/X/snow/Phyrexian (non WUBRG) or on-color
+        if any(p not in "WUBRG" for p in parts) or any(p in on for p in parts):
+            continue
+        if splashed or not any(p in splash for p in parts):
+            return False                            # every option is an off-color colored pip
+        splashed = True
+    return True
+
+# A third color is real at this many cards, and at this share of the second color's count. Below that it
+# is a splash once this many gold cards tie it to a main color with a single pip. Set on 109 mythic HOB
+# drafts whose decks are known: cards that made the deck but were marked off-color fell from 3.1% to 1.3%,
+# and 3 decks got a third color they didn't play.
+THIRD_MIN, THIRD_SHARE, SPLASH_GOLD = 5, 0.8, 2
+
+def _needs(card):
+    """{color: pips} a card can't be cast without. Hybrid pips aren't in it: either half pays. Of a split
+    card it is the easier side."""
+    from collections import Counter
     mana = card.get("mana")
     if mana:
-        for g in _PIP_RX.findall(mana):
-            parts = g.split("/")
-            # a pip is satisfiable if any option is generic/X/snow/Phyrexian (non WUBRG) or on-color
-            if any(p not in "WUBRG" for p in parts) or any(p in on for p in parts):
-                continue
-            return False                            # every option is an off-color colored pip
-        return True
-    return all(ch in on for ch in (card.get("color") or "") if ch in "WUBRG")
+        return min((Counter(g for g in _PIP_RX.findall(side) if g in "WUBRG")
+                    for side in mana.split("//")), key=len)
+    return Counter(ch for ch in card.get("color") or "" if ch in "WUBRG")
+def _spells(cards):
+    return [c for c in cards if _kind(c.get("type_line") or c.get("type")) != "land"]
+def _written(main, splash=()):
+    """'UGw': main colors, then splashes in small letters."""
+    order = "WUBRG".index
+    return "".join(sorted(main, key=order)) + "".join(sorted(splash, key=order)).lower()
+def pick_colors(cards):
+    """The colors a pile of picks points to: the two with the most mana symbols, plus a third when it is
+    really there. '' while there is nothing to go on."""
+    from collections import Counter
+    cards = _spells(cards)
+    pips = Counter(s for c in cards for g in (_PIP_RX.findall(c.get("mana") or "") or [c.get("color") or ""])
+                   for s in "WUBRG" if s in g)
+    main = [c for c, _n in pips.most_common(2)]
+    if len(main) < 2:
+        return _written(main)
+    needs = [_needs(c) for c in cards]
+    count = Counter(s for n in needs for s in n)
+    enough = max(THIRD_MIN, THIRD_SHARE * min(count[s] for s in main))
+    third = [s for s in "WUBRG" if s not in main and count[s] >= enough]
+    splash = [s for s in "WUBRG" if s not in main + third and SPLASH_GOLD <= sum(
+        1 for n in needs if n[s] == 1 and len(n) > 1 and set(n) - {s} <= set(main))]
+    return _written(main + third, splash)
+def deck_colors(cards):
+    """The colors of a finished deck, copies listed one by one. Every color a card can't be cast without
+    counts; up to three cards that each need a single pip of it make it a splash. '' when too many cards
+    are unknown to tell."""
+    from collections import Counter
+    known = [c for c in _spells(cards) if c.get("mana") or c.get("color") in ("", "C")]
+    if not known or len(known) < 0.75 * len(_spells(cards)):
+        return ""
+    needs = [_needs(c) for c in known]
+    count = Counter(s for n in needs for s in n)
+    main = [s for i, (s, n) in enumerate(count.most_common()) if i < 2 or n > 3]
+    splash = [s for s in count if s not in main]
+    for s in list(splash):                          # a card that needs more than one splash pip isn't splashed
+        if any(sum(n[x] for x in splash) > 1 for n in needs if n[s]):
+            main.append(s); splash.remove(s)
+    for c in known:                                 # a hybrid card neither half of which is there yet
+        if _castable_in(c, _written(main, splash)):
+            continue
+        for g in _PIP_RX.findall(c.get("mana") or ""):
+            half = [p for p in g.split("/") if p in "WUBRG"]
+            if len(half) > 1 and len(half) == len(g.split("/")) and not set(half) & set(main + splash):
+                main.append(half[0])
+    return _written(main, splash)
 def tribal_read(cards, colors=None):
     """Tribal-COHERENCE read over a set of (enriched) cards — the axis that actually decides value in
     a typal set (BLB Squirrels/Birds, etc.), which raw color/curve metrics miss. Returns the dominant

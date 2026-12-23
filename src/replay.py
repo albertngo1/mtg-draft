@@ -205,7 +205,7 @@ def build_note(p, prev):
         def lane(cols):
             return "/".join(COLOR_NAMES[ch] for ch in sorted(cols, key="WUBRG".index))
         wcols = {ch for c in wheels for ch in (c.get("color") or "") if ch in "WUBRG"}
-        on_cols = {ch for ch in wcols if colors and ch in colors}
+        on_cols = {ch for ch in wcols if ch in colors.upper()}
         off_cols = wcols - on_cols
         parts = []
         if on_cols:

@@ -5,6 +5,7 @@ is rebuilt from the log at will, results.json only ever gains facts. An event wi
 (Sealed, or a draft the log lost) gets a folder of its own holding just results.json."""
 import contextlib, datetime, hashlib, json, math, os, time
 from collections import Counter
+from .analysis import deck_colors
 from .config import DRAFTS, STREAM
 from .logread import event_set
 from .matchlog import LogReader
@@ -321,6 +322,32 @@ def deck_line(res, deck):
     return " · ".join(f"{n} {name}" for _mv, name, n in sorted(spells) + sorted(lands))
 
 
+def colors_of(res, deck):
+    return deck_colors([c for i, c in cards_of(res, deck["main"]).items() for _ in range(deck["main"][i])])
+
+
+def last_colors(folder):
+    """The colors of the deck last submitted in this draft's folder, or ''."""
+    with contextlib.suppress(ValueError):
+        res = load(folder)
+        if res and res["decks"]:
+            return colors_of(res, res["decks"][-1])
+    return ""
+
+
+def submitted_colors(picked):
+    """The colors of the deck last submitted with these picks, or '' when none was."""
+    for folder in _folders():
+        with contextlib.suppress(ValueError):
+            res = load(folder)
+            if res and res["decks"]:
+                deck = res["decks"][-1]
+                if holds(picked, res["pool"]) or (not res["pool"] and holds(_flat(deck["main"], deck["side"]), picked)
+                                                  and len(picked) >= 38):
+                    return colors_of(res, deck)
+    return ""
+
+
 def every():
     """[(folder, results)] of everything saved, oldest first."""
     out = []
@@ -402,7 +429,15 @@ def _splits(rows):
         share = followed(folder)
         return None if share is None else ("took the tool's top-rated card on half the picks or more"
                                            if share >= 0.5 else "took it on fewer than half")
-    return [("Following the ratings", tally(advice))]
+    colors = {}                                     # by match, not event: the deck can change in between
+    for _folder, res in rows:
+        kind = {d["id"]: len(colors_of(res, d)) for d in res["decks"]}
+        for m in res["matches"].values():
+            if m.get("result") in ("win", "loss") and kind.get(m.get("deck")):
+                label = "three or more, splashes included" if kind[m["deck"]] > 2 else "one or two"
+                w, l = colors.get(label, (0, 0))
+                colors[label] = (w + (m["result"] == "win"), l + (m["result"] == "loss"))
+    return [("Following the ratings", tally(advice)), ("Colors in the deck", sorted(colors.items()))]
 
 
 def print_results(decks=False):
@@ -421,7 +456,8 @@ def print_results(decks=False):
     print()
     for folder, res in rows if decks else rows[-15:]:
         versions = len(res["decks"])
-        print(f"  {(_first(res) or '?')[:10]}  {res['event'] or os.path.basename(folder):34} {record_line(res)}"
+        colors = colors_of(res, res["decks"][-1]) if res["decks"] else ""
+        print(f"  {(_first(res) or '?')[:10]}  {res['event'] or os.path.basename(folder):34} {colors or '?':6} {record_line(res)}"
               + (f"  · {versions} deck versions" if versions > 1 else ""))
         if decks:
             for d in res["decks"]:
@@ -430,7 +466,7 @@ def print_results(decks=False):
         print(f"  … and {len(rows) - 15} earlier (all with --decks)")
     splits = _splits(rows)
     if any(groups for _q, groups in splits):
-        print("\n  DOES IT HELP?")
+        print("\n  WHAT MAKES A DIFFERENCE?")
         for question, groups in splits:
             if not groups:
                 continue

@@ -206,6 +206,11 @@ If the live read ever fails, fall back to the manual flow: have the player read 
 | `python3 src/mtg-draft.py results [scan] [--decks]` | the player's record so far, with sample sizes; `--decks` lists every submitted deck; `scan` first saves results still in the captured log |
 | `python3 src/mtg-draft.py capture [status\|stop]` | show / start / stop the background log-capture daemon |
 
+**Colors.** The tool finds two colors, a real third one, or a splash, written with a small letter: `UGw` is
+blue-green splashing white, where a card with one white pip counts as castable and one with two doesn't.
+Once a deck is submitted its colors decide. Don't call a three-color plan a mistake because of a general
+rule: judge its fixing and what the third color brings. If the guess is wrong, pass `--colors UGw`.
+
 Flags: `--set FIN` `--fmt PremierDraft` `--colors UR` `--days 120` `--brief` (table only)
 `--refresh`. Config via env: `MTG_SET MTG_FMT MTG_COLORS MTG_LOG`. For `pull`/`pool`/`watch`,
 set/fmt **auto-detect from the live draft's EventName**; precedence is flag > EventName > the cards

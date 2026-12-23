@@ -121,7 +121,15 @@ Output: a table sorted by GIH WR (on-color cards per `--colors` marked `▸`, of
 `(off)`; columns `CARD CLR R MV GIHWR IWD ALSA N GRADE`), **followed by a "what each card does"
 section** with mana cost, P/T, and oracle text — so picks are judged on fit, not just raw stats.
 Use `--brief` for the table only. `--colors` is optional — for `pull`/`pool`/`watch` it's
-auto-detected from the colored pips in the cards you've already taken.
+auto-detected from the cards you've already taken.
+
+**Your colors** are the two with the most mana symbols among your picks. A third counts when at least 5
+cards need it and that is 80% as many as your second color has. Otherwise, two or more gold cards joining it to
+a main color with a single pip make it a splash, written small: `UGw`. A splash pays for one pip, not two.
+After you submit a deck, its own colors are used instead (up to three cards of a color are a splash), in the
+saved draft too. The limits were set on 109 mythic HOB drafts with known decks: played cards marked
+off-color fell from 3.1% to 1.3%, at the price of 3 decks given a third color they didn't play. Hybrid
+and split cards are castable when either half is.
 
 ### Finding the set code
 
@@ -230,6 +238,7 @@ mtg-draft/
 ├─ commander/                     # committed reference data for the Commander builder: brackets.json,
 │                                 #   role_targets.json, playstyles.json (what each holds: commander/README.md)
 ├─ tests/test_draft_coach.py      # the draft coach, against short recorded logs in tests/draft_logs/
+├─ tests/test_colors.py           # third colors, splashes, the submitted deck's colors
 ├─ tests/test_results.py          # decks and results, against made-up log lines from tests/arena_log.py
 ├─ tests/commander/               # the Commander builder's unit tests (standard-library unittest, no network)
 └─ data/                          # generated, gitignored
