@@ -70,6 +70,25 @@ class Castable(unittest.TestCase):
         self.assertTrue(analysis._castable_in({"mana": "{U}{U}"}, "ur"))
 
 
+class Tribes(unittest.TestCase):
+    def tribes(self, text):
+        return (analysis._tribal_payoff({"text": text}) or {}).get("tribes")
+
+    def test_a_trigger_at_the_start_of_a_sentence_counts(self):
+        self.assertEqual(self.tribes("Whenever a Bird enters, draw a card."), ["Bird"])
+        self.assertEqual(self.tribes("Whenever another Squirrel you control enters, scry 1."), ["Squirrel"])
+
+    def test_plurals_become_the_type_printed_on_the_creature(self):
+        for many, one in (("Heroes", "Hero"), ("Allies", "Ally"), ("Werewolves", "Werewolf"),
+                          ("Zombies", "Zombie"), ("Faeries", "Faerie")):
+            self.assertEqual(self.tribes(f"Other {many} you control get +1/+1."), [one])
+
+    def test_things_that_are_no_creature_type_are_not_a_tribe(self):
+        for text in ("Whenever an Aura enters, draw a card.", "Whenever an Equipment enters, scry 1.",
+                     "This spell costs {1} less for each Forest you control."):
+            self.assertIsNone(self.tribes(text), text)
+
+
 class InTheTool(base.CoachTest):
     """The fixtures' cards cost {1}{W}, {1}{U}, ... by their id, so a deck of any colors can be put together."""
 

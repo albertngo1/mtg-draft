@@ -87,9 +87,16 @@ _NOT_A_TRIBE = {"Creature", "Creatures", "Token", "Tokens", "Permanent", "Perman
                 "Blocking", "Blocked", "Tapped", "Untapped", "Defending", "Nonland", "Nontoken",
                 "Legendary", "Basic", "Snow", "Modified", "Equipped", "Enchanted", "Saddled",
                 "Chosen", "Named", "Up", "All", "Any", "Until", "Their", "Your", "Damage",
-                "Noncreature", "Nonland", "Sacrificed", "Attacked"}
+                "Noncreature", "Nonland", "Sacrificed", "Attacked",
+                # subtypes and colors of cards that are not creatures
+                "Equipment", "Aura", "Shrine", "Room", "Case", "Saga", "Lesson", "Rune", "Food",
+                "Clue", "Treasure", "Blood", "Planeswalker", "Plains", "Island", "Swamp", "Mountain",
+                "Forest", "Gate", "Town", "Cave", "Desert", "White", "Blue", "Black", "Red", "Green",
+                "Colorless", "Multicolored", "Nonlegendary", "The", "Then"}
 _IRREGULAR = {"mice": "Mouse", "wolves": "Wolf", "elves": "Elf", "dwarves": "Dwarf",
-              "thieves": "Thief", "leeches": "Leech", "foxes": "Fox", "sphinxes": "Sphinx"}
+              "thieves": "Thief", "leeches": "Leech", "foxes": "Fox", "sphinxes": "Sphinx",
+              "werewolves": "Werewolf", "heroes": "Hero", "allies": "Ally", "armies": "Army",
+              "mercenaries": "Mercenary", "harpies": "Harpy", "oxen": "Ox", "cyclops": "Cyclops"}
 def _norm_tribe(s):
     """Normalize a captured payoff-tribe token to its canonical singular Capitalized form so it
     matches Scryfall subtypes ('Squirrels'->'Squirrel', 'Mice'->'Mouse'). Leaves -ss/-us singulars
@@ -105,7 +112,7 @@ _CHANGELING_RX = re.compile(r"is every creature type|\bchangeling\b", re.I)
 # "of the chosen type" is a FLEX anthem (names whatever your dominant tribe is).
 _PAYOFF_RXS = [
     re.compile(r"\b([A-Z][a-z]+)s?\s+(?:creatures?\s+)?you control\s+(?:get|gets|gain|gains|have|has)\b"),
-    re.compile(r"whenever (?:a|an|another)\s+([A-Z][a-z]+)(?:\s+or\s+(?:a|an|another)?\s*([A-Z][a-z]+))?\b"),
+    re.compile(r"[Ww]henever (?:a|an|another)\s+([A-Z][a-z]+)(?:\s+or\s+(?:a|an|another)?\s*([A-Z][a-z]+))?\b"),
     re.compile(r"for each (?:other\s+)?([A-Z][a-z]+)\b"),
     re.compile(r"\b([A-Z][a-z]+)\s+spells?\s+you cast\b"),
 ]
@@ -125,7 +132,7 @@ def _tribal_payoff(meta):
             for g in m.groups():
                 if g:
                     tribes.add(g)
-    tribes = {_norm_tribe(t) for t in (tribes - _NOT_A_TRIBE)}
+    tribes = {_norm_tribe(t) for t in tribes if not {t, _norm_tribe(t)} & _NOT_A_TRIBE}
     if not tribes and not flex:
         return None
     return {"tribes": sorted(tribes), "flex": flex, "kind": "anthem" if flex else "typal"}
