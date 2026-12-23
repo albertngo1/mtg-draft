@@ -1,4 +1,4 @@
-import sys, os, json, re, hashlib, subprocess
+import sys, os, json, re, hashlib, subprocess, time
 from .config import DRAFTS, REPLAY, ROOT, STREAM
 from .sources import UNKNOWN_SET, load_scry, ratings, resolve_ids, stale_ids
 from .grades import load_grades_any, load_guide_notes
@@ -302,15 +302,17 @@ def _by_grade(c):
 def enrich_draft(cfg, draft):
     """Resolve every id in a reconstructed draft to names+ratings; offered lists sorted by GIH WR.
     Each pick carries (a) a cumulative `running` deck-state and (b) `wheel` flags on offered cards
-    that came back around (seen 8 picks earlier in the same pack). Adds a final `analysis` block."""
+    that came back around (seen one lap of the table earlier in the same pack: 8 picks, or 4 in a
+    Pick-Two draft, which seats four). Adds a final `analysis` block."""
     pool_ids = [i for p in draft["picks"] for i in _took(p)]       # the deck = every card taken
     ids = {i for p in draft["picks"] for i in p["offered"]} | set(pool_ids)
     card, ratings_fmt = _card_enricher(cfg, ids)
     offered_ids = {(p["pack"], p["pick"]): set(p["offered"]) for p in draft["picks"]}
+    lap = 4 if any(p.get("also") for p in draft["picks"]) else 8
     scry = load_scry()
     picks, taken_sofar, passed_sofar, seen_sofar = [], [], [], []
     for p in draft["picks"]:
-        prev = offered_ids.get((p["pack"], p["pick"] - 8), set())   # same pack, one lap earlier
+        prev = offered_ids.get((p["pack"], p["pick"] - lap), set())   # same pack, one lap earlier
         mine = _took(p)
         offered = [dict(card(i), taken=(i in mine), wheel=(i in prev)) for i in p["offered"]]
         offered.sort(key=_by_grade, reverse=True)
@@ -440,6 +442,7 @@ def _replay_ai_enabled():
     if v is not None:
         return v.lower() not in ("", "0", "false", "no")
     return os.path.exists(os.path.join(ROOT, "claude-token.txt"))
+still_working = lambda: None      # called every 30 s while a replay is written; the capture service sets it
 def _make_replay(draft_json, out_md):
     """Best-effort: render the coached replay for a completed draft into its folder. Subprocess so a
     replay failure can never disturb the ETL/capture path. With AI takes enabled this is TWO sequential
@@ -449,7 +452,16 @@ def _make_replay(draft_json, out_md):
     cmd = [sys.executable, REPLAY, draft_json, out_md]
     cmd.append("--ai" if _replay_ai_enabled() else "--no-ai")   # explicit: replay now defaults AI on
     try:
-        subprocess.run(cmd, check=False, capture_output=True, timeout=600)
+        p, end = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), time.time() + 600
+        while True:
+            try:
+                p.wait(timeout=30)
+                return
+            except subprocess.TimeoutExpired:
+                if time.time() > end:
+                    p.kill(); p.wait()
+                    return
+                still_working()
     except Exception:
         pass
 

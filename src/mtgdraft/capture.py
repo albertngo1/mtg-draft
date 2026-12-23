@@ -1,5 +1,6 @@
 import sys, os, json, time, datetime, shutil, signal, subprocess
 from .config import CAP_MB_DEFAULT, CFGFILE, DEFAULTS, LOGDIR, PIDFILE, SCRY_CACHE, SHIM, STREAM
+from . import etl
 from .logread import _read_mode
 from .etl import _replay_ai_enabled, recolor, refresh_current
 from .results import Recorder
@@ -199,6 +200,9 @@ def tail_follow(cfgpath):
     # drafts emit no DraftPack at all, so also fire on their pack (`Draft.Notify`) and pick
     # (`MakePick`) markers — otherwise current.json (the deck-state store) is never built live.
     DRAFT_MARKERS = (b"DraftPack", b"Draft.Notify", b"MakePick")
+    # A replay with AI notes takes minutes. Without a sign of life the next command would take this
+    # service for hung and stop it, replay and all.
+    etl.still_working = lambda: _dbg("writing a replay")
     recorder = Recorder()
     def on_data(buf):
         update_draft(buf)                       # first: a match is filed beside its saved draft

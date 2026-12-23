@@ -245,6 +245,7 @@ mtg-draft/
 ├─ tests/test_colors.py           # third colors, splashes, the submitted deck's colors
 ├─ tests/test_review.py           # what the loss review says, against small made-up games
 ├─ tests/test_results.py          # decks and results, against made-up log lines from tests/arena_log.py
+├─ tests/test_sealed_algo.py      # the Sealed deck builder, on made-up pools
 ├─ tests/commander/               # the Commander builder's unit tests (standard-library unittest, no network)
 └─ data/                          # generated, gitignored
    ├─ cache/                      # 17Lands + Scryfall caches, + cards_<SET>.ndjson exports
@@ -266,8 +267,8 @@ Paths resolve relative to the repo root regardless of where you invoke from, so
    was logged **last** is the current draft (a finished Quick Draft's last pack stays in the log).
    **Sealed** has neither — `sealed` reads the deck-builder's `"Course":{…"CardPool":[…]…}` line
    (the whole 84-card pool at once; set/fmt from its `InternalEventName`). That line is logged once
-   when the builder opens and scrolls out of the live tail quickly, so `sealed` scans the capture
-   daemon's full-history stream mirror first (filtering to the singular `"Course":{` payload so the
+   when the builder opens, so `sealed` scans the whole live log, then the capture daemon's
+   full-history stream mirror (over SSH only the mirror; filtering to the singular `"Course":{` payload so the
    plural `"Courses":[…]` event-hub list — whose first `CardPool` may be another event — is ignored).
 2. 17Lands `card_ratings/data` for the set+format provides GIH WR / IWD / ALSA **and** the
    `mtga_id` for every card — so packs join to stats directly by ID (no fragile name-matching).
@@ -430,7 +431,7 @@ writes the most recent draft to **`data/drafts/current.json`**:
 Each pick's **`running`** block is the cumulative deck state *through that pick* (no reconstruction
 needed): curve, creature/spell counts, and what you've **passed by color** + **premiums passed by
 color** — so open lanes show up as you draft. Offered cards carry a **`wheel`** flag (true only when
-the card came back around — seen 8 picks earlier in the same pack, an 8-player lap) and **`tags`**
+the card came back around — seen 8 picks earlier in the same pack, an 8-player lap; 4 picks in a Pick-Two draft, which seats four) and **`tags`**
 (mechanic/theme labels). Pool-wide, those tags roll up into **`themes`** + an **`archetype_lean`**,
 and `open_color_signal` reports which colors kept flowing premium cards late (pick 5+).
 
@@ -498,7 +499,7 @@ draft's folder. `draft` then shows the record and the latest submitted deck; `re
 {
   "event": "QuickDraft_FRA_20261027", "course": "<Arena's id for this run>", "pool": ["106306", ...],
   "wins": 2, "losses": 1,                              // Arena's own count
-  "decks": [ { "id": "3f9a1c20", "when": "2026-10-27T20:41:40", "main": {"106306": 1}, "side": {...} } ],
+  "decks": [ { "id": "3f9a1c20", "when": "2026-10-27T20:41:40", "last": "...", "main": {"106306": 1}, "side": {...} } ],
   "matches": { "<match id>": { "start": "...", "end": "...", "result": "loss", "how": "concession",
                                "games": [ { "result": "loss", "how": "concession" } ], "deck": "3f9a1c20" } },
   "basics": { "106903": "Forest" }                     // Scryfall doesn't know a new set's basic lands

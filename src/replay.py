@@ -216,7 +216,7 @@ def build_note(p, prev):
             parts.append(f"**{lane(off_cols)}** is {where}")
         if not wcols:
             parts.append("colourless/artifacts are flowing late — fine to pick up cheaply")
-        note.append(f"🔄 Wheeled back (returned on the 8-seat lap): {names} — " + "; ".join(parts) + ".")
+        note.append(f"🔄 Wheeled back (came back around the table): {names} — " + "; ".join(parts) + ".")
 
     return "  \n".join(note)
 

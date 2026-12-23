@@ -58,7 +58,8 @@ give a one-line take. Principles to apply:
 - Deck shape (Be Boring / CABS): ~15-18 creatures, 5-7 two-drops, 3-4 removal, cap ~5-6 at 5+ MV;
   consistency beats raw power; all else equal take the cheaper card.
 - Signals: stay open early, lock colors ~P1P8-9, last clean pivot is P2P1-3. ALSA = contention
-  (low = take now, won't wheel) — the primary 17Lands read. 8-seat pod: a card returns at pick N+8.
+  (low = take now, won't wheel) — the primary 17Lands read. 8-seat pod: a card returns at pick N+8
+  (Pick-Two seats four: N+4).
   Wheeling cards = that lane is open.
 - Quick Draft is vs BOTS: hate-drafting does nothing; signals are softer and good cards wheel more.
 - WEIGH THE RUNNING DECK COMPOSITION: every take must judge the pick against the `deck_going_in` state at

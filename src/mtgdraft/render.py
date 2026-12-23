@@ -200,9 +200,9 @@ def print_pool(ids, cfg, noun="picks"):
         oncol = _castable_in({"mana": meta.get("mana"), "color": color}, cfg["colors"])
         label = f"{name}{(' x'+str(n)) if n > 1 else ''} ({color}{cmc})"
         if on and not oncol and cat != "Lands":
-            off.append((cmc, label))
+            off.append((cmc, label, n))
         else:
-            cats[cat].append((cmc, label))
+            cats[cat].append((cmc, label, n))
             if cat != "Lands":
                 curve[cmc] = curve.get(cmc, 0) + n
                 if cat == "Creatures":
@@ -215,12 +215,11 @@ def print_pool(ids, cfg, noun="picks"):
         rows = sorted(cats[cat], key=lambda r: (r[0] if isinstance(r[0], int) else 99))
         if not rows:
             continue
-        tot = sum(int(x[1].split(' x')[1].split(' ')[0]) if ' x' in x[1] else 1 for x in rows)
-        print(f"  {cat} ({tot}):")
+        print(f"  {cat} ({sum(r[2] for r in rows)}):")
         print("     " + " · ".join(r[1] for r in rows) + "\n")
     if off:
         rows = sorted(off, key=lambda r: (r[0] if isinstance(r[0], int) else 99))
-        print(f"  Off-color / uncastable ({len(rows)}):")
+        print(f"  Off-color / uncastable ({sum(r[2] for r in rows)}):")
         print("     " + " · ".join(r[1] for r in rows) + "\n")
 
     mvs = [m for m in curve if isinstance(m, int)]

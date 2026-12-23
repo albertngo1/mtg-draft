@@ -132,7 +132,7 @@ most-complete (max-picks) instance**, so a truncated re-dump can never regress a
 premiums passed by color, **plus `premiums_seen_by_color` / `premiums_seen_readable`** — premiums
 SEEN (taken + passed) by color, the *unconfounded* openness read, plus **`needs` / `needs_readable`** — what the deck-so-far is still short
 on, scaled to draft progress, e.g. `"2-drops (1), removal (~0)"` or `"on track"`; steer the next
-pick toward these gaps), offered cards carry `wheel` (true only on a real 8-player lap, pick≥9),
+pick toward these gaps), offered cards carry `wheel` (true only on a real lap of the table: pick≥9, or pick≥5 in a Pick-Two draft),
 `tags`, and — when applicable — **`inflation`** (the card's GIH WR is selection-bias-inflated; a
 Converge/colors-of-mana or `{X}` card whose number reflects soup/big-X pilots, NOT your 2-color
 deck — the Snarl Song trap, with a plain-English caveat to read it well below the headline) and

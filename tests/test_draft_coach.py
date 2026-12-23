@@ -29,6 +29,7 @@ from mtgdraft import analysis, capture, cli, config, etl, logread, render, resul
 
 LOGS = Path(__file__).resolve().parent / "draft_logs"
 QUICK, PREMIER, PICK_TWO = ((LOGS / f"{n}.txt").read_text() for n in ("quick", "premier", "pick_two"))
+MAKE_REPLAY = etl._make_replay                          # CoachTest swaps it for a fake
 LAST_PREMIER_PACK = ["106306", "106411", "106285", "106394", "106298", "106332", "106247", "106260",
                      "106455", "106460", "106531"]
 
@@ -305,6 +306,16 @@ class PickTwo(CoachTest):
         self.assertIn("Second card: **Card 106330**", text)
         self.assertEqual(text.count("| ✅ |"), 4)
 
+    def test_a_card_that_comes_back_after_four_picks_is_marked(self):
+        packs = [LAST_PREMIER_PACK, *(["106348"],) * 3, LAST_PREMIER_PACK[8:]]
+        picks = [{"pack": 1, "pick": n, "offered": ids, "taken": ids[0]} for n, ids in enumerate(packs, 1)]
+        def wheeled(picks):
+            state = etl.enrich_draft(self.cfg(set="FRA"), {"picks": picks})
+            return sorted(c["id"] for c in state["picks"][-1]["offered"] if c["wheel"])
+        self.assertEqual(wheeled(picks), [])                # eight seats: pick 5 is a new pack
+        picks[0]["also"] = [LAST_PREMIER_PACK[1]]           # Pick-Two seats four
+        self.assertEqual(wheeled(picks), sorted(LAST_PREMIER_PACK[8:]))
+
     def test_the_summary_names_both_cards(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -341,6 +352,13 @@ class HybridMana(CoachTest):
         self.assertIn("Card 106306", castable)
         self.assertIn("Card 106411", castable)
         self.assertIn("Card 106285", off)
+
+    def test_the_pool_counts_every_copy(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            render.print_pool(["106285"] * 3 + ["106306"] * 2, self.cfg(set="FRA", colors="WG"))
+        self.assertIn("Creatures (2):", out.getvalue())
+        self.assertIn("Off-color / uncastable (3):", out.getvalue())
 
 
 class Grades(CoachTest):
@@ -520,6 +538,16 @@ class DeadConnections(CoachTest):
         sources.resolve_ids(["106531"])
         self.assertEqual(len(self.waits), 2)
 
+    def test_a_bonus_sheet_card_is_found_outside_the_draft_set(self):
+        self.unknown_cards("106531")
+        def scryfall(url):
+            if "exact=Bonus%20Card" in url and "&set=" not in url:
+                return json.dumps({"name": "Bonus Card", "mana_cost": "{R}", "type_line": "Instant"}).encode()
+            raise self.http(404)                        # no arena id yet, and not printed in this set
+        self.answer = scryfall
+        got = sources.resolve_ids(["106531"], {"106531": "Bonus Card"}, "FRA")
+        self.assertEqual((got["106531"]["name"], got["106531"]["mana"]), ("Bonus Card", "{R}"))
+
     def test_an_outage_is_not_saved_as_a_missing_card(self):
         self.unknown_cards("106531", "106535")
         sources.resolve_ids(["106531", "106535"], {"106531": "Some Card"})
@@ -648,6 +676,33 @@ class ReplayNotes(CoachTest):
 
     def test_nothing_to_say_when_it_finds_claude(self):
         self.assertEqual(self.start(token=True, claude="/bin/claude"), "")
+
+    def test_a_service_busy_with_a_replay_is_not_taken_for_hung(self):
+        self.start(token=False, claude=None)
+        self.addCleanup(setattr, etl, "still_working", lambda: None)
+        (self.tmp / "pid").write_text(str(os.getpid()))
+        self.swap(capture, PIDFILE=str(self.tmp / "pid"))
+        old, healthy = time.time() - capture.HEALTH_IDLE_SECS - 1, []
+        (self.tmp / "debug.log").write_text("")
+        def wait(timeout=None):
+            if healthy:
+                return 0
+            os.utime(self.tmp / "debug.log", (old, old))
+            healthy.append(capture._capture_healthy())
+            raise etl.subprocess.TimeoutExpired("replay", timeout)
+        self.swap(etl.subprocess, Popen=lambda *a, **k: mock.Mock(wait=wait))
+        MAKE_REPLAY("draft.json", "replay.md")
+        self.assertEqual((healthy, capture._capture_healthy()), ([None], os.getpid()))
+
+
+class SealedPool(CoachTest):
+    def test_the_live_log_beats_an_old_copy(self):
+        line = '{"Course":{"InternalEventName":"%s","CardPool":[%s]}}\n'
+        self.stream.write_text(line % ("Sealed_DFT_20261019", "94979,94867"))
+        self.log.write_text(line % ("Sealed_FRA_20261110", "106306,106411"))
+        self.assertEqual(logread.pull_sealed(self.cfg()), (["106306", "106411"], "Sealed_FRA_20261110"))
+        self.log.write_text("Arena was restarted\n")     # the pool is only in the copy now
+        self.assertEqual(logread.pull_sealed(self.cfg())[1], "Sealed_DFT_20261019")
 
 
 class QuickHistory(CoachTest):

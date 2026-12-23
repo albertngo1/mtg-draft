@@ -272,12 +272,13 @@ def pull_sealed(cfg):
     """Return (pool_ids, event) for a Sealed deck-build pool. Sealed has no DraftPack/Draft.Notify
     and no pick stream — the entire 6-pack pool (84 cards, with duplicates) is granted at once on the
     deck-builder's Course line as a top-level `"CardPool":[id,...]` array. That line is logged ONCE
-    when the builder opens and then scrolls out of the live log tail as you play, so we read the
-    capture daemon's full-history STREAM mirror first (it retains far more, and in SSH mode the daemon
-    has already pulled the remote bytes locally), then the live log. Set/fmt come from the course's
-    `InternalEventName` ('MWM_SOS_Sealed_<date>')."""
-    paths = ([STREAM] if os.path.exists(STREAM) else []) \
-        + ([os.path.expanduser(cfg["log"])] if _read_mode(cfg) == "local" else [])
+    when the builder opens. Arena starts a new log at every launch, so when the live log (read whole)
+    has no pool we look in the capture daemon's full-history STREAM mirror. The live log goes first
+    because the mirror can be old: it stops growing when the daemon isn't running. Over SSH the mirror
+    is all there is to scan. Set/fmt come from the course's `InternalEventName`
+    ('MWM_SOS_Sealed_<date>')."""
+    paths = ([os.path.expanduser(cfg["log"])] if _read_mode(cfg) == "local" else []) \
+        + ([STREAM] if os.path.exists(STREAM) else [])
     for path in paths:
         ids, event = _scan_file_sealed(path)
         if ids:

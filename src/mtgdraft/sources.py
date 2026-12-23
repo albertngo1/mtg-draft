@@ -178,12 +178,16 @@ def resolve_ids(ids, names=None, set_code=None):
             rec = _scry_rec(json.loads(_ask("scryfall", f"https://api.scryfall.com/cards/arena/{cid}", QUICK)))
         except Exception as e:
             rec = None
-            if names.get(cid) and not _is_down("scryfall"):   # no arena_id yet -> look up the exact name
+            # no arena_id yet -> look up the exact name: in this set, else anywhere (bonus-sheet cards
+            # are drafted with a set but printed under another code)
+            for code in dict.fromkeys((set_code, None)):
+                if rec or not names.get(cid) or _is_down("scryfall"):
+                    break
                 try:
-                    rec = _fetch_by_name(names[cid], set_code, QUICK)
-                    time.sleep(0.06)
+                    rec = _fetch_by_name(names[cid], code, QUICK)
                 except Exception:
                     rec = None
+                time.sleep(0.06)
             if rec is None and _is_down("scryfall"):
                 out[cid] = old or blank
                 continue
