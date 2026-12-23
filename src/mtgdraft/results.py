@@ -7,6 +7,7 @@ import contextlib, datetime, hashlib, json, math, os, time
 from collections import Counter
 from .analysis import deck_colors
 from .config import DRAFTS, STREAM
+from .gamelog import heading, review
 from .logread import event_set
 from .matchlog import LogReader
 from .sources import UNKNOWN_SET, _atomic_json, load_scry, ratings, resolve_ids, set_of_cards, stale_ids
@@ -98,6 +99,29 @@ def save(folder, new):
         return True
 
 
+def _game_file(folder, match_id, number):
+    return os.path.join(folder, "games", f"{match_id}-{number}.json")
+
+
+def load_game(folder, match_id, number):
+    try:
+        with open(_game_file(folder, match_id, number)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_game(folder, match_id, game):
+    """Keep the fullest account of a game: a restart can leave a second one that starts halfway."""
+    have = load_game(folder, match_id, game["game"])
+    if not game["turns"] or (have and len(have["turns"]) >= len(game["turns"])):
+        return False
+    path = _game_file(folder, match_id, game["game"])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _atomic_json(path, game)
+    return True
+
+
 # -- which draft is it? -------------------------------------------------------------------------------
 
 def _folders():
@@ -172,6 +196,8 @@ def _home(event, course, cards, when):
     draft = find_draft(event, cards)
     if draft and alone:                             # the draft turned up after its results did
         save(draft, load(alone))
+        if os.path.isdir(os.path.join(alone, "games")) and not os.path.exists(os.path.join(draft, "games")):
+            os.rename(os.path.join(alone, "games"), os.path.join(draft, "games"))
         os.replace(os.path.join(alone, FILE), os.path.join(alone, FILE + ".moved"))
         return draft
     if draft or alone:
@@ -248,6 +274,9 @@ class Recorder:
         folder = _home(event, course, pool or cards, when)
         if save(folder, new):
             changed.add(folder)
+        for g in fact.get("logs") or []:
+            if save_game(folder, fact["id"], g):
+                changed.add(folder)
         return changed
 
 
@@ -473,4 +502,39 @@ def print_results(decks=False):
             print(f"  {question}: " + "  |  ".join(f"{label} {w}-{l}" for label, (w, l) in groups))
             print("     → " + (compare(groups[0][1], groups[1][1], len(splits)) if len(groups) == 2
                                else "nothing to compare with yet"))
+    print()
+
+
+def lost_games():
+    """[(folder, results, match id, match, game number, outcome)], newest first."""
+    out = []
+    for folder, res in every():
+        for mid, m in res["matches"].items():
+            for number, g in enumerate(m.get("games") or [], 1):
+                if g.get("result") == "loss":
+                    out.append((folder, res, mid, m, number, g))
+    return sorted(out, key=lambda x: (x[3].get("start") or x[3].get("end") or "", x[4]), reverse=True)
+
+
+def print_review(which=1):
+    """The review of the `which`-th most recent lost game."""
+    lost = lost_games()
+    if not lost:
+        print("\n  No lost game saved yet. Games are saved as you play, while the capture service runs.\n")
+        return
+    if not 1 <= which <= len(lost):
+        print(f"\n  Only {len(lost)} lost game{'s' * (len(lost) != 1)} saved: `review 1` is the latest.\n")
+        return
+    folder, res, mid, m, number, outcome = lost[which - 1]
+    print(f"\n  LOSS REVIEW — {heading(res, m)}" + (f", game {number}" if len(m["games"]) > 1 else "")
+          + f"   ({which} of {len(lost)} lost games, newest first)\n")
+    game = load_game(folder, mid, number)
+    if not game:
+        print("  Only the result of this game was captured, not its turns, so there is nothing to review.\n")
+        return
+    cards = cards_of(res, game["kinds"])
+    names = {i: (c.get("name") or f"<{i}?>").split("//")[0].strip() for i, c in cards.items()}
+    flash = {i for i, c in cards.items() if "Flash" in (c.get("keywords") or [])}
+    for line in review(game, outcome, names, flash):
+        print(f"  {line}".rstrip())
     print()

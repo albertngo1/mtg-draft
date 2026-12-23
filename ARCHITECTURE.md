@@ -115,6 +115,9 @@ python3 src/mtg-draft.py draft            # (see "Reconstructed draft history" b
 # Your record over every event played, and what it can and can't show (see "Decks and results" below)
 python3 src/mtg-draft.py results          # `--decks` adds every submitted deck; `results scan` first
                                           # saves whatever the captured log still holds
+
+# What stands out in your last lost game (see "Loss review" below); `review 2` is the one before it
+python3 src/mtg-draft.py review
 ```
 
 Output: a table sorted by GIH WR (on-color cards per `--colors` marked `▸`, off-color tagged
@@ -226,6 +229,7 @@ mtg-draft/
 │     ├─ capture.py               #   the streaming daemon (+ auto-enrich hook)
 │     ├─ etl.py                   #   reconstruct drafts → enrich → current.json
 │     ├─ matchlog.py              #   read Player.log → submitted decks, match results
+│     ├─ gamelog.py               #   one game → a few numbers per turn, the loss review
 │     ├─ results.py               #   save them beside the draft, the `results` summary
 │     ├─ render.py                #   table / pool / summary printers, watch
 │     └─ cli.py                   #   arg parse + command dispatch (main)
@@ -239,12 +243,13 @@ mtg-draft/
 │                                 #   role_targets.json, playstyles.json (what each holds: commander/README.md)
 ├─ tests/test_draft_coach.py      # the draft coach, against short recorded logs in tests/draft_logs/
 ├─ tests/test_colors.py           # third colors, splashes, the submitted deck's colors
+├─ tests/test_review.py           # what the loss review says, against small made-up games
 ├─ tests/test_results.py          # decks and results, against made-up log lines from tests/arena_log.py
 ├─ tests/commander/               # the Commander builder's unit tests (standard-library unittest, no network)
 └─ data/                          # generated, gitignored
    ├─ cache/                      # 17Lands + Scryfall caches, + cards_<SET>.ndjson exports
    │  └─ commander/<source>/      #   the Commander builder's downloads, one folder per source
-   ├─ drafts/                     # per-draft bundles <set>_<date>_<fp>/{draft.json,raw.log,replay.md,results.json} + current.json
+   ├─ drafts/                     # per-draft bundles <set>_<date>_<fp>/{draft.json,raw.log,replay.md,results.json,games/} + current.json
    └─ logs/                       # raw Player.log capture stream
 ```
 
@@ -451,6 +456,7 @@ can't drift to wall-clock "now" and mint a second folder). Each bundle holds:
 | `raw.log` | just **this draft's** slice of the rolling stream (its `BotDraft` lines), spliced out by the P1P1 segmentation |
 | `replay.md` | the coached audit/playback — **auto-generated once the draft completes** (final pack drafted to its last pick) |
 | `results.json` | the decks submitted and matches played with it (see "Decks and results") |
+| `games/<match>-<n>.json` | each game in a few KB, a row per turn (see "Loss review") |
 
 The **chronologically newest** draft's `draft.json` (max bundle date, NOT list position — the
 reconstructor emits all Quick drafts before all Premier ones, so position would pick a stale Premier
@@ -514,6 +520,26 @@ draft's folder. `draft` then shows the record and the latest submitted deck; `re
   20 (Fisher's exact test, shared over all comparisons shown).
 - **Limits.** Best-of-three changes between games aren't saved, only the first game's deck. A match
   played while the capture couldn't reach the log is lost if Arena restarts first.
+
+## Loss review
+
+`review` reads the saved game, not the raw log. While a match is played, `gamelog.Game` follows Arena's
+game states and keeps one row per turn: life, lands, creatures, cards in hand, what you cast, damage
+dealt and taken, attackers, and the cards you still could have cast as your turn ended. A game takes 3 to 5
+KB; the log of one is several MB.
+
+- **"Held with the mana to cast it"** uses Arena's own list. Before each decision in your main phase it
+  lists the castable cards, with the lands to tap for the ones you can pay for. A card counts when it was
+  payable on your turn's last such list, you used no mana afterwards, and it was still in your hand at the
+  end. Several cards on one turn means any one of them, not all. Creatures cast on the opponent's next turn
+  (flash) aren't counted.
+- **When it can't tell.** If you used mana after the last list, the turn counts as "nothing left" only when
+  every creature and planeswalker in hand cost more than your untapped lands. Otherwise the review says it
+  can't tell. The turn a game ended on is never judged.
+- **Damage** is credited to the source's controller, and life lost without damage isn't in it.
+- **Conceding** is only remarked on at 10 life or more, without claiming the game could be won.
+- **A recording that starts mid-game** says from which turn. A fuller recording replaces a shorter one, never
+  the other way round. If a game can't be read, its result is still saved.
 
 ## Using it as an agent / coach
 

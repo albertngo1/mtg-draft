@@ -58,6 +58,8 @@ you restart the computer or run `python3 src/mtg-draft.py capture stop`.
 - `watch` re-ranks automatically each time a new pack shows up. Run it in a second window.
 - `results` shows your record so far and how much it can really tell you. Your submitted decks and match
   results are saved next to each draft as you play.
+- `review` goes over your last lost game: creatures you held with the mana to cast them, damage dealt,
+  lands, and how it ended. It reports what the log shows and says when it can't tell.
 - `sealed` ranks your whole Sealed pool. Open the event's deck builder in Arena first.
 - On Windows, use `mtg-draft.bat` (for example `mtg-draft.bat pull`). On macOS and Linux there's
   `./mtg-draft.sh`.

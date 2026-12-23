@@ -110,6 +110,11 @@ worse from a handful of matches. The command itself only names a difference when
 matches and luck is an unlikely explanation. Drafts before 2026-12-23 have no results: say so, don't
 guess. When asked for a decklist, put it in the chat.
 
+**Lost games.** Run `review` when the player asks why they lost, and coach the play from it: threats held
+with mana up, turns without an attack, conceding early. It states facts from the log, not mistakes: it can't
+see why a card was held. Ask before calling a turn wrong, and look for a pattern over several losses
+(`review 2`, `review 3`) before calling something a habit. Where it says it can't tell, don't fill the gap.
+
 *The follower is poll-based, not `tail -F`.* MTGA buffers/flushes its `Player.log` in bursts and
 rewrites/truncates it; an `ssh tail -F` follows unreliably (it can stay alive but stop delivering
 bytes — a silent wedge). The remote follower instead **polls**: each tick it reads the remote size
@@ -204,6 +209,7 @@ If the live read ever fails, fall back to the manual flow: have the player read 
 | `python3 src/mtg-draft.py resolve ID...` | `name\|cmc\|color\|type` for IDs (handy for deck audits) |
 | `python3 src/mtg-draft.py draft` | (re)build the structured store from the capture stream → `data/drafts/current.json` + summary |
 | `python3 src/mtg-draft.py results [scan] [--decks]` | the player's record so far, with sample sizes; `--decks` lists every submitted deck; `scan` first saves results still in the captured log |
+| `python3 src/mtg-draft.py review [N]` | what stands out in the player's last lost game (`2` = the one before) |
 | `python3 src/mtg-draft.py capture [status\|stop]` | show / start / stop the background log-capture daemon |
 
 **Colors.** The tool finds two colors, a real third one, or a splash, written with a small letter: `UGw` is

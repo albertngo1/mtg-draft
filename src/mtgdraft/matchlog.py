@@ -8,6 +8,7 @@ results.py merges by match id and deck contents.
 Opponents' names and account ids are in these lines. They are never kept."""
 import datetime, json, re
 from collections import Counter
+from .gamelog import Game
 
 _LIMITED = re.compile(r"Draft|Sealed", re.I)
 _MARKS = ("Course", "EventSetDeck", "matchGameRoomStateChangedEvent", "greToClientEvent")
@@ -65,6 +66,7 @@ class LogReader:
         self.room = {}                      # the match being played: id, event, teams, start
         self.seat = None                    # the player's seat in it
         self.deck = None                    # the (main, side) it is played with
+        self.games = {}                     # game number -> Game, for the match being played
         self.basics = {}                    # card id -> name of every basic land seen in play
 
     def feed(self, data):
@@ -122,10 +124,29 @@ class LogReader:
         deck = (m.get("connectResp") or {}).get("deckMessage")
         if deck:
             self.deck = (_stacks(deck.get("deckCards")), _stacks(deck.get("sideboardCards")))
-        for o in (m.get("gameStateMessage") or {}).get("gameObjects") or []:
+        gs = m.get("gameStateMessage") or {}
+        try:
+            self._follow(gs, m)
+        except Exception as e:              # a turn that can't be read must not cost the match result
+            self.errors.append(f"{type(e).__name__}: {e} following a game")
+        for o in gs.get("gameObjects") or []:
             if "SuperType_Basic" in (o.get("superTypes") or []) and o.get("subtypes"):
                 self.basics[str(o["grpId"])] = o["subtypes"][0].replace("SubType_", "")
         return ()
+
+    def _follow(self, gs, m):
+        """Hand the message to the game it belongs to; see gamelog.py."""
+        if not self.seat or not is_limited(self.room.get("event") or "Draft"):    # not known yet: follow it
+            return
+        number = (gs.get("gameInfo") or {}).get("gameNumber")
+        if gs and (number or not self.games) and number not in self.games:
+            self.games[number or 1] = Game(self.seat, number or 1)
+        if self.games:
+            game = self.games[max(self.games)]
+            if gs:
+                game.state(gs)
+            if "actionsAvailableReq" in m:
+                game.options(m["actionsAvailableReq"])
 
     def _room(self, d):
         info = d["matchGameRoomStateChangedEvent"]["gameRoomInfo"]
@@ -133,7 +154,7 @@ class LogReader:
         mid, when = conf["matchId"], local_time(d.get("timestamp"))
         if self.room.get("id") != mid:
             if self.room:                   # what is known belongs to the match before this one
-                self.seat = self.deck = None
+                self.seat, self.deck, self.games = None, None, {}
             self.room = {"id": mid, "start": None}
         room = self.room
         for p in conf.get("reservedPlayers") or []:
@@ -152,8 +173,9 @@ class LogReader:
             yield {"kind": "match", "event": room["event"], "id": mid, "start": room["start"], "end": when,
                    **_outcome(whole[-1] if whole else {}, mine),
                    "games": [_outcome(g, mine) for g in games], "main": main, "side": side,
+                   "logs": [g.summary() for g in self.games.values()],
                    "basics": {i: self.basics[i] for i in main if i in self.basics}}
-        self.room, self.seat, self.deck = {}, None, None
+        self.room, self.seat, self.deck, self.games = {}, None, None, {}
 
 
 def _outcome(result, mine):
