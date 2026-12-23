@@ -103,6 +103,13 @@ picks ("what did I pass at P1P5?", "what's my curve/colors so far?"), READ `data
 (or a specific draft's `draft.json`) instead of re-reading the raw log** — the live log only retains
 the current pack.
 
+**Results.** Every deck submitted and every match result is saved to `results.json` in the draft's folder
+(a Sealed event gets a folder with only that file). Run `results` before saying how the player is doing,
+and repeat what it says about sample size: never call a deck, a color or the coach's advice better or
+worse from a handful of matches. The command itself only names a difference when both groups have 30
+matches and luck is an unlikely explanation. Drafts before 2026-12-23 have no results: say so, don't
+guess. When asked for a decklist, put it in the chat.
+
 *The follower is poll-based, not `tail -F`.* MTGA buffers/flushes its `Player.log` in bursts and
 rewrites/truncates it; an `ssh tail -F` follows unreliably (it can stay alive but stop delivering
 bytes — a silent wedge). The remote follower instead **polls**: each tick it reads the remote size
@@ -196,6 +203,7 @@ If the live read ever fails, fall back to the manual flow: have the player read 
 | `python3 src/mtg-draft.py rank ID...` | rank an explicit list of Arena card IDs |
 | `python3 src/mtg-draft.py resolve ID...` | `name\|cmc\|color\|type` for IDs (handy for deck audits) |
 | `python3 src/mtg-draft.py draft` | (re)build the structured store from the capture stream → `data/drafts/current.json` + summary |
+| `python3 src/mtg-draft.py results [scan] [--decks]` | the player's record so far, with sample sizes; `--decks` lists every submitted deck; `scan` first saves results still in the captured log |
 | `python3 src/mtg-draft.py capture [status\|stop]` | show / start / stop the background log-capture daemon |
 
 Flags: `--set FIN` `--fmt PremierDraft` `--colors UR` `--days 120` `--brief` (table only)

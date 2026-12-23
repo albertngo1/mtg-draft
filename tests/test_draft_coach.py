@@ -25,7 +25,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from mtgdraft import analysis, capture, cli, config, etl, logread, render, scale, sources   # noqa: E402
+from mtgdraft import analysis, capture, cli, config, etl, logread, render, results, scale, sources   # noqa: E402
 
 LOGS = Path(__file__).resolve().parent / "draft_logs"
 QUICK, PREMIER, PICK_TWO = ((LOGS / f"{n}.txt").read_text() for n in ("quick", "premier", "pick_two"))
@@ -56,6 +56,7 @@ class CoachTest(unittest.TestCase):
         self.swap(etl, STREAM=str(self.stream), DRAFTS=str(self.drafts),
                   _make_replay=lambda draft_json, out_md: Path(out_md).write_text("replay"))
         self.swap(render, DRAFTS=str(self.drafts))
+        self.swap(results, DRAFTS=str(self.drafts), STREAM=str(self.stream))
         self.swap(capture, SCRY_CACHE=str(self.cache / "scryfall_arena.json"), LOGDIR=str(self.tmp),
                   DBGLOG=str(self.tmp / "debug.log"), STREAM=str(self.stream))
         self.swap(cli, ensure_capture=lambda cfg: False)

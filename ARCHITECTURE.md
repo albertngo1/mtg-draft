@@ -111,6 +111,10 @@ python3 src/mtg-draft.py capture          # start (if needed) + status   ·   `c
 
 # Draft history: parse the captured stream into data/drafts/current.json + a pick-by-pick summary
 python3 src/mtg-draft.py draft            # (see "Reconstructed draft history" below)
+
+# Your record over every event played, and what it can and can't show (see "Decks and results" below)
+python3 src/mtg-draft.py results          # `--decks` adds every submitted deck; `results scan` first
+                                          # saves whatever the captured log still holds
 ```
 
 Output: a table sorted by GIH WR (on-color cards per `--colors` marked `▸`, off-color tagged
@@ -213,6 +217,8 @@ mtg-draft/
 │     ├─ logread.py               #   read Player.log → current pack / picks / colours
 │     ├─ capture.py               #   the streaming daemon (+ auto-enrich hook)
 │     ├─ etl.py                   #   reconstruct drafts → enrich → current.json
+│     ├─ matchlog.py              #   read Player.log → submitted decks, match results
+│     ├─ results.py               #   save them beside the draft, the `results` summary
 │     ├─ render.py                #   table / pool / summary printers, watch
 │     └─ cli.py                   #   arg parse + command dispatch (main)
 ├─ grades/                        # committed reviewer grades: <source>_<SET>.json
@@ -224,11 +230,12 @@ mtg-draft/
 ├─ commander/                     # committed reference data for the Commander builder: brackets.json,
 │                                 #   role_targets.json, playstyles.json (what each holds: commander/README.md)
 ├─ tests/test_draft_coach.py      # the draft coach, against short recorded logs in tests/draft_logs/
+├─ tests/test_results.py          # decks and results, against made-up log lines from tests/arena_log.py
 ├─ tests/commander/               # the Commander builder's unit tests (standard-library unittest, no network)
 └─ data/                          # generated, gitignored
    ├─ cache/                      # 17Lands + Scryfall caches, + cards_<SET>.ndjson exports
    │  └─ commander/<source>/      #   the Commander builder's downloads, one folder per source
-   ├─ drafts/                     # per-draft bundles <set>_<date>_<fp>/{draft.json,raw.log,replay.md} + current.json
+   ├─ drafts/                     # per-draft bundles <set>_<date>_<fp>/{draft.json,raw.log,replay.md,results.json} + current.json
    └─ logs/                       # raw Player.log capture stream
 ```
 
@@ -427,13 +434,14 @@ is worked out later, its folder is renamed). The **stamp** is
 MKM Quick Draft logs a garbled 7-digit date), and the `HHMM` time is stamped once at first creation so
 **multiple drafts on the same day get distinct, chronologically-ordered folders**. The stamp is
 **reused from the existing folder name** on every later run, so it stays a stable idempotency key (it
-can't drift to wall-clock "now" and mint a second folder). Each bundle holds three artifacts:
+can't drift to wall-clock "now" and mint a second folder). Each bundle holds:
 
 | file | what |
 |---|---|
 | `draft.json` | the enriched cumulative data store (every pick: offered+ratings+tags+inflation+guide, `running` state, `analysis`) |
 | `raw.log` | just **this draft's** slice of the rolling stream (its `BotDraft` lines), spliced out by the P1P1 segmentation |
 | `replay.md` | the coached audit/playback — **auto-generated once the draft completes** (final pack drafted to its last pick) |
+| `results.json` | the decks submitted and matches played with it (see "Decks and results") |
 
 The **chronologically newest** draft's `draft.json` (max bundle date, NOT list position — the
 reconstructor emits all Quick drafts before all Premier ones, so position would pick a stale Premier
@@ -465,6 +473,38 @@ deterministic replay as it is.
 **Ratings for re-run / rotated sets:** if the drafted format has no 17Lands win-rate data yet (e.g. a
 Quick Draft re-run early in its window), `draft` automatically proxies with the set's original
 PremierDraft data over a wide historical window — and notes it in `ratings_fmt`.
+
+## Decks and results
+
+The capture process also reads what happens after the draft and saves it as `results.json` in the
+draft's folder. `draft` then shows the record and the latest submitted deck; `results` sums up every event.
+
+```jsonc
+{
+  "event": "QuickDraft_FRA_20261027", "course": "<Arena's id for this run>", "pool": ["106306", ...],
+  "wins": 2, "losses": 1,                              // Arena's own count
+  "decks": [ { "id": "3f9a1c20", "when": "2026-10-27T20:41:40", "main": {"106306": 1}, "side": {...} } ],
+  "matches": { "<match id>": { "start": "...", "end": "...", "result": "loss", "how": "concession",
+                               "games": [ { "result": "loss", "how": "concession" } ], "deck": "3f9a1c20" } },
+  "basics": { "106903": "Forest" }                     // Scryfall doesn't know a new set's basic lands
+}
+```
+
+- **Where it comes from.** `CourseDeck` / `CurrentWins` / `CurrentLosses` / `CardPool` in the event list,
+  `EventSetDeck` requests, the deck in each match's `ConnectResp`, and `finalMatchResult`. Only events
+  with Draft or Sealed in their name count. Opponents' names are never saved.
+- **Before anything is trimmed.** `results.Recorder` gets the new bytes themselves, not the capped stream,
+  and copes with lines cut between two reads.
+- **Which draft.** Cards decide: at least nine tenths of a draft's picks must be in the event's pool (or
+  deck and sideboard). An event with no captured draft, like Sealed, gets a folder of its own.
+- **Nothing is erased.** `draft.json` is rebuilt freely; `results.json` only gains facts, since the log is
+  read again from the start after a restart. A damaged file is renamed, not overwritten. When Arena counts
+  more matches than were captured, the output says so.
+- **What `results` claims.** It gives the range your real win rate could be in (95%, Wilson). It compares two groups only
+  with 30 matches on each side, and calls them different only when luck would do that less than 1 time in
+  20 (Fisher's exact test, shared over all comparisons shown).
+- **Limits.** Best-of-three changes between games aren't saved, only the first game's deck. A match
+  played while the capture couldn't reach the log is lost if Arena restarts first.
 
 ## Using it as an agent / coach
 

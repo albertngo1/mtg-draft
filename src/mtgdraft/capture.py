@@ -2,6 +2,7 @@ import sys, os, json, time, datetime, shutil, signal, subprocess
 from .config import CAP_MB_DEFAULT, CFGFILE, DEFAULTS, LOGDIR, PIDFILE, SCRY_CACHE, SHIM, STREAM
 from .logread import _read_mode
 from .etl import _replay_ai_enabled, refresh_current
+from .results import Recorder
 
 HEALTH_IDLE_SECS = 180   # command-path health check: no follower heartbeat this long => recycle (>3 idle ticks)
 DBGLOG = os.path.join(LOGDIR, "capture-debug.log")  # always-on, capped follower diagnostics
@@ -180,7 +181,10 @@ def tail_follow(cfgpath):
     It ALSO auto-refreshes drafts/current.json as picks stream in, so the structured draft store
     stays live with no manual `pull` — best-effort and fully isolated (an enrich error can never
     kill the byte capture, which is the durable record). Skipped if the Scryfall cache is cold
-    (`warm` first) so the background process never makes surprise cold-start network calls."""
+    (`warm` first) so the background process never makes surprise cold-start network calls.
+
+    Submitted decks and match results are saved from the same bytes (results.py), before the stream's
+    cap can trim them away."""
     with open(cfgpath) as f:
         c = json.load(f)
     c["cap"] = int(float(c.get("cap_mb") or 0) * 1_000_000)
@@ -195,7 +199,18 @@ def tail_follow(cfgpath):
     # drafts emit no DraftPack at all, so also fire on their pack (`Draft.Notify`) and pick
     # (`MakePick`) markers — otherwise current.json (the deck-state store) is never built live.
     DRAFT_MARKERS = (b"DraftPack", b"Draft.Notify", b"MakePick")
+    recorder = Recorder()
     def on_data(buf):
+        update_draft(buf)                       # first: a match is filed beside its saved draft
+        try:
+            saved = recorder.feed(buf)
+            if saved:
+                _dbg(f"results saved: {', '.join(sorted(os.path.basename(f) for f in saved))}")
+            while recorder.errors:
+                _dbg(f"results: {recorder.errors.pop(0)}")
+        except Exception as e:                  # capture must survive this too
+            _dbg(f"results FAILED: {type(e).__name__}: {e}")
+    def update_draft(buf):
         if not auto_enrich or not os.path.exists(SCRY_CACHE):
             return
         if not any(m in buf for m in DRAFT_MARKERS):

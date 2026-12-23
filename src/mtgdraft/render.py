@@ -4,6 +4,7 @@ from .sources import UNKNOWN_SET, NoRatings, load_scry, ratings, resolve_ids, st
 from .analysis import _castable_in
 from .grades import load_grades_any
 from .scale import grade_letter, grade_scale
+from .results import deck_line, of_draft, record_line
 from .logread import LogUnreachable, _read_mode, infer_colors, pull_pack, settle_set
 
 def print_pool_line(picked):
@@ -68,7 +69,11 @@ def print_draft_summary(state, n_drafts, path):
     extra = f"  ({n_drafts} drafts in stream — showing most recent)" if n_drafts > 1 else ""
     print(f"\n  DRAFT — {head} — {state['n_picks']} picks{extra}")
     print(f"  ratings: {state.get('ratings_fmt', state['fmt'])}   ·   full detail: "
-          f"{os.path.relpath(path, HERE)}\n")
+          f"{os.path.relpath(path, HERE)}")
+    res = of_draft(state.get("draft_id"))
+    if res and record_line(res):
+        print(f"  RECORD: {record_line(res)}")
+    print()
     for p in state["picks"]:
         tk = p["taken"]
         if not tk:
@@ -109,6 +114,9 @@ def print_draft_summary(state, n_drafts, path):
             print(f"  STILL NEEDS (prioritize next picks):  {last_run['needs_readable']}")
         if a["flags"]:
             print("  ⚠ " + "  ·  ".join(a["flags"]))
+    if res and res["decks"]:
+        d, n = res["decks"][-1], len(res["decks"])
+        print(f"\n  SUBMITTED DECK{f' (version {n} of {n})' if n > 1 else ''}, {sum(d['main'].values())} cards:  {deck_line(res, d)}")
     print()
 def watch(cfg):
     """Poll Player.log and auto-print the ranked table each time a new pack appears.
